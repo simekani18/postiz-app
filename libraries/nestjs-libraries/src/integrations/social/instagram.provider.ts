@@ -58,8 +58,6 @@ export class InstagramProvider
     'pages_read_engagement',
     'business_management',
     'instagram_content_publish',
-    'instagram_manage_comments',
-    'instagram_manage_insights',
   ];
   // automations: page webhooks and private replies to comments
   optionalScopes = ['pages_manage_metadata', 'instagram_manage_messages'];
