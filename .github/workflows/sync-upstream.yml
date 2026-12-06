@@ -1,0 +1,23 @@
+name: Sync Upstream
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Merge upstream/main into fork main
+        run: |
+          git config user.name "simekani18"
+          git config user.email "simekani18@users.noreply.github.com"
+          git remote add upstream https://github.com/gitroomhq/postiz-app.git
+          git fetch upstream main
+          git merge upstream/main --no-edit || { echo "conflict — Hermes to reconcile"; exit 0; }
+          git push origin main
