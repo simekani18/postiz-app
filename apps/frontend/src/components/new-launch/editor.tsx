@@ -26,6 +26,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { AddPostButton } from '@gitroom/frontend/components/new-launch/add.post.button';
 import { MultiMediaComponent } from '@gitroom/frontend/components/media/media.component';
+import { CullOrderButton } from '@gitroom/frontend/components/new-launch/cull.order.modal';
 import { UpDownArrow } from '@gitroom/frontend/components/launches/up.down.arrow';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
@@ -1036,6 +1037,11 @@ export const Editor: FC<{
                     toolBar={
                       <div className="flex gap-[5px] mobile:gap-[4px]">
                         <SignatureBox editor={editorRef?.current?.editor} />
+                        <CullOrderButton
+                          pictures={props.pictures || []}
+                          onApply={setImages || (() => {})}
+                          disabled={!setImages}
+                        />
                         {editorType !== 'none' && (
                           <>
                             <UText
