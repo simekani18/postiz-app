@@ -1,6 +1,13 @@
 'use client';
 
-import React, { FC, useCallback, useMemo, useState } from 'react';
+import React, {
+  FC,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import {
@@ -61,6 +68,16 @@ export const CullOrderModal: FC<{
   const [items, setItems] = useState<WorkItem[]>(() =>
     pictures.map((pic) => ({ pic, queue: null, removed: false }))
   );
+  // Full-screen preview ("lightbox"). previewId is the pic currently shown, or
+  // null when the lightbox is closed. hoverRef tracks the photo under the cursor
+  // so Space can open exactly the one you're looking at; previewRef mirrors
+  // previewId so the keydown handler can read it without re-subscribing.
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const hoverRef = useRef<string | null>(null);
+  const previewRef = useRef<string | null>(null);
+  useEffect(() => {
+    previewRef.current = previewId;
+  }, [previewId]);
 
   const queued = useMemo(
     () =>
@@ -74,6 +91,10 @@ export const CullOrderModal: FC<{
     [items]
   );
   const notSelected = items.length - queued.length - removedCount;
+  const previewPic = useMemo(
+    () => items.find((i) => i.pic.id === previewId)?.pic ?? null,
+    [items, previewId]
+  );
 
   const toggleQueue = useCallback((id: string) => {
     setItems((prev) => {
@@ -136,12 +157,47 @@ export const CullOrderModal: FC<{
     setItems(pictures.map((pic) => ({ pic, queue: null, removed: false })));
   }, [pictures]);
 
+  // Spacebar opens a full-screen preview of the photo under the cursor (falling
+  // back to the first photo). Space or Esc closes it; ArrowLeft/Right step
+  // through the pool. View-only — culling and reordering still happen on the
+  // grid underneath. Ignored while typing in an input/textarea.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPreviewId((cur) =>
+          cur ? null : hoverRef.current ?? items[0]?.pic.id ?? null
+        );
+      } else if (e.key === 'Escape' && previewRef.current) {
+        e.preventDefault();
+        setPreviewId(null);
+      } else if (
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+        previewRef.current
+      ) {
+        e.preventDefault();
+        const dir = e.key === 'ArrowLeft' ? -1 : 1;
+        setPreviewId((cur) => {
+          if (!cur) return cur;
+          const order = items.map((i) => i.pic.id);
+          const n = order.indexOf(cur) + dir;
+          return n >= 0 && n < order.length ? order[n] : cur;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items]);
+
   const apply = useCallback(() => {
     onApply(queued.map((i) => i.pic));
     onClose();
   }, [queued, onApply, onClose]);
 
   return (
+    <>
     <div
       className="fixed inset-0 z-[600] flex items-center justify-center bg-black/70 p-[16px]"
       onClick={onClose}
@@ -201,6 +257,7 @@ export const CullOrderModal: FC<{
               {queued.map((i, idx) => (
                 <div
                   key={i.pic.id}
+                  onMouseEnter={() => (hoverRef.current = i.pic.id)}
                   className="relative shrink-0 w-[92px] h-[92px] rounded-[8px] overflow-hidden group border border-newColColor"
                 >
                   <img
@@ -248,6 +305,7 @@ export const CullOrderModal: FC<{
             {items.map((i) => (
               <div
                 key={i.pic.id}
+                onMouseEnter={() => (hoverRef.current = i.pic.id)}
                 className={clsx(
                   'relative aspect-square rounded-[8px] overflow-hidden cursor-pointer border transition',
                   i.queue !== null
@@ -316,6 +374,22 @@ export const CullOrderModal: FC<{
         </div>
       </div>
     </div>
+    {previewPic && (
+      <div
+        className="fixed inset-0 z-[700] flex items-center justify-center bg-black/90 select-none cursor-zoom-out"
+        onClick={() => setPreviewId(null)}
+      >
+        <img
+          src={previewPic.path}
+          alt=""
+          className="max-w-[96vw] max-h-[96vh] object-contain rounded-[4px]"
+        />
+        <div className="absolute bottom-[18px] inset-x-0 text-center text-white/70 text-[12px] pointer-events-none">
+          {t('cull_preview_hint', 'space / esc to close  ·  ← → to move')}
+        </div>
+      </div>
+    )}
+    </>
   );
 };
 
