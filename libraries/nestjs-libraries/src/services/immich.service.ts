@@ -17,8 +17,17 @@ export interface PlannerAsset {
 }
 
 // Converts Immich's "HH:MM:SS.ffffff" duration string into milliseconds.
-function parseDurationMs(duration?: string | null): number | null {
-  if (!duration) {
+function parseDurationMs(
+  duration?: string | number | null
+): number | null {
+  if (duration == null) {
+    return null;
+  }
+  // Immich v3 returns video duration as integer milliseconds.
+  if (typeof duration === 'number') {
+    return Number.isFinite(duration) ? Math.round(duration) : null;
+  }
+  if (typeof duration !== 'string') {
     return null;
   }
   const [h, m, s] = duration.split(':');
