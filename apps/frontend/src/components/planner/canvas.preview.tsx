@@ -9,7 +9,13 @@ import React, {
 } from 'react';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { usePlanner } from './planner.store';
-import { ASPECT, Frame, Overlay } from './planner.types';
+import {
+  ASPECT,
+  effectiveDurationMs,
+  Frame,
+  getSegments,
+  Overlay,
+} from './planner.types';
 import { fontStack } from './planner.fonts';
 import { assetThumb, assetVideo } from './media.url';
 import {
@@ -142,27 +148,39 @@ const FrameMedia: FC<{ frame: Frame; playing: boolean }> = ({
 }) => {
   const { backendUrl } = useVariables();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const segIdx = useRef(0);
   const objectFit = frame.fit === 'contain' ? 'contain' : 'cover';
+  const segs = frame.assetType === 'VIDEO' ? getSegments(frame) : [];
+  const segsKey = JSON.stringify(segs);
 
-  // Keep a trimmed video looping inside [inMs, outMs].
+  // Play the keeper segments of the clip in order, looping back to the first
+  // after the last — so a multi-cut clip previews as its stitched result.
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || frame.assetType !== 'VIDEO') return;
-    const inS = (frame.trim?.inMs ?? 0) / 1000;
-    const outS = frame.trim?.outMs ? frame.trim.outMs / 1000 : undefined;
-    const onLoaded = () => {
-      if (v.currentTime < inS) v.currentTime = inS;
+    if (!v || frame.assetType !== 'VIDEO' || !segs.length) return;
+    segIdx.current = 0;
+    const seekToCurrent = () => {
+      const s = segs[Math.min(segIdx.current, segs.length - 1)];
+      if (s) v.currentTime = s.inMs / 1000;
     };
+    const onLoaded = () => seekToCurrent();
     const onTime = () => {
-      if (outS && v.currentTime >= outS) v.currentTime = inS;
+      const cur = segs[segIdx.current];
+      if (!cur) return;
+      if (v.currentTime >= cur.outMs / 1000 - 0.02) {
+        segIdx.current = (segIdx.current + 1) % segs.length;
+        v.currentTime = segs[segIdx.current].inMs / 1000;
+      }
     };
+    if (v.readyState >= 1) seekToCurrent();
     v.addEventListener('loadedmetadata', onLoaded);
     v.addEventListener('timeupdate', onTime);
     return () => {
       v.removeEventListener('loadedmetadata', onLoaded);
       v.removeEventListener('timeupdate', onTime);
     };
-  }, [frame.assetId, frame.assetType, frame.trim?.inMs, frame.trim?.outMs]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame.assetId, frame.assetType, segsKey]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -224,10 +242,7 @@ export const CanvasPreview: FC = () => {
   // use their trimmed length). A single timer keyed on the current frame.
   useEffect(() => {
     if (!playing || !frame) return;
-    const dur =
-      frame.assetType === 'VIDEO' && frame.trim
-        ? Math.max(500, frame.trim.outMs - frame.trim.inMs)
-        : frame.durationMs;
+    const dur = Math.max(500, effectiveDurationMs(frame));
     const t = setTimeout(() => {
       if (index === frames.length - 1) {
         setPlaying(false);

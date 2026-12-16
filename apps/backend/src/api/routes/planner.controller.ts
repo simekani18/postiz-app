@@ -19,7 +19,11 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { PlannerService } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.service';
 import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service';
 import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
-import { UpsertStoryPlanDto } from '@gitroom/nestjs-libraries/dtos/planner/planner.dto';
+import { RenderService } from '@gitroom/nestjs-libraries/services/render.service';
+import {
+  RenderCutsDto,
+  UpsertStoryPlanDto,
+} from '@gitroom/nestjs-libraries/dtos/planner/planner.dto';
 
 // The Planner is a plan/preview scratchpad. Immich and audio routes are locked
 // to the one organization that owns the photo library and channels; plan CRUD
@@ -30,7 +34,8 @@ export class PlannerController {
   constructor(
     private _plannerService: PlannerService,
     private _immichService: ImmichService,
-    private _metaAudioService: MetaAudioService
+    private _metaAudioService: MetaAudioService,
+    private _renderService: RenderService
   ) {}
 
   private assertImmichOwner(org: Organization) {
@@ -149,5 +154,25 @@ export class PlannerController {
   ) {
     this.assertImmichOwner(org);
     return this._metaAudioService.search(org.id, q);
+  }
+
+  // ---- Render cuts (owner org only) ----
+  // Cuts the chosen segments of one Immich video into real MP4(s) via ffmpeg
+  // on the server and files them in the Postiz media library. Plan-only data is
+  // never mutated here and Immich is never written to.
+  @Post('/render')
+  async render(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: RenderCutsDto
+  ) {
+    this.assertImmichOwner(org);
+    const clips = await this._renderService.renderCuts(
+      org.id,
+      body.assetId,
+      body.segments,
+      body.mode,
+      body.name || 'cut'
+    );
+    return { mode: body.mode, clips };
   }
 }

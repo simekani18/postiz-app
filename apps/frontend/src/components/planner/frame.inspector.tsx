@@ -1,10 +1,105 @@
 'use client';
 
-import React, { FC } from 'react';
+import React, { FC, useState } from 'react';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { usePlanner } from './planner.store';
 import { FONTS } from './planner.fonts';
-import { Align } from './planner.types';
-import { IconPlus, IconScissors, IconTrash, IconType } from './planner.icons';
+import { Align, Frame, getSegments, Segment } from './planner.types';
+import { VideoCutEditor } from './video.cut.editor';
+import { IconPlus, IconType, IconTrash, IconVideo } from './planner.icons';
+
+// Renders the frame's keeper segments to real MP4(s) on the server. Lives here
+// so the cut editor and its export sit together.
+const RenderPanel: FC<{ frame: Frame }> = ({ frame }) => {
+  const fetch = useFetch();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<
+    { name: string; path: string }[] | null
+  >(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (mode: 'separate' | 'join') => {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch('/planner/render', {
+        method: 'POST',
+        body: JSON.stringify({
+          assetId: frame.assetId,
+          mode,
+          name: frame.albumName || 'cut',
+          segments: getSegments(frame).map((s) => ({
+            id: s.id,
+            inMs: Math.round(s.inMs),
+            outMs: Math.round(s.outMs),
+          })),
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.message || 'Render failed');
+        return;
+      }
+      const data = await res.json();
+      setResult(data.clips || []);
+    } catch {
+      setError('Render failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const segs = getSegments(frame);
+  const joinable = segs.length > 1;
+
+  return (
+    <div className="flex flex-col gap-[8px]">
+      <div className="flex gap-[8px]">
+        <button
+          disabled={busy}
+          onClick={() => run('separate')}
+          className="flex-1 flex items-center justify-center gap-[6px] py-[8px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-50"
+        >
+          <IconVideo size={14} /> Render {segs.length > 1 ? `${segs.length} clips` : 'clip'}
+        </button>
+        {joinable && (
+          <button
+            disabled={busy}
+            onClick={() => run('join')}
+            className="flex-1 py-[8px] rounded-[8px] bg-newColColor text-[12px] disabled:opacity-50"
+          >
+            Render joined
+          </button>
+        )}
+      </div>
+      {busy && (
+        <div className="text-[11px] text-textColor/60">
+          Cutting on the server…
+        </div>
+      )}
+      {error && <div className="text-[11px] text-red-400">{error}</div>}
+      {result && (
+        <div className="flex flex-col gap-[4px] p-[8px] rounded-[8px] bg-newColColor">
+          <div className="text-[11px] text-textColor/70">
+            Rendered to your Media library:
+          </div>
+          {result.map((c, i) => (
+            <a
+              key={i}
+              href={c.path}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[12px] text-forth hover:underline truncate"
+            >
+              {c.name}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const Row: FC<{ label: string; children: React.ReactNode }> = ({
   label,
@@ -43,9 +138,6 @@ export const FrameInspector: FC = () => {
 
   const overlay = frame.overlays.find((o) => o.id === selectedOverlayId);
   const isVideo = frame.assetType === 'VIDEO';
-  const effectiveMs = frame.trim
-    ? frame.trim.outMs - frame.trim.inMs
-    : frame.durationMs;
 
   return (
     <div className="flex flex-col gap-[18px] p-[14px] overflow-auto">
@@ -92,54 +184,16 @@ export const FrameInspector: FC = () => {
       </Row>
 
       {isVideo ? (
-        <Row label={`Trim · ${(effectiveMs / 1000).toFixed(1)}s`}>
-          <div className="flex flex-col gap-[8px]">
-            <div className="flex items-center gap-[8px] text-[11px] text-textColor/60">
-              <IconScissors size={14} />
-              <span>In {((frame.trim?.inMs ?? 0) / 1000).toFixed(1)}s</span>
-              <span className="ml-auto">
-                Out {((frame.trim?.outMs ?? frame.durationMs) / 1000).toFixed(1)}s
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={frame.durationMs}
-              step={100}
-              value={frame.trim?.inMs ?? 0}
-              onChange={(e) => {
-                const inMs = Math.min(
-                  Number(e.target.value),
-                  (frame.trim?.outMs ?? frame.durationMs) - 200
-                );
-                updateFrame(frame.id, {
-                  trim: {
-                    inMs,
-                    outMs: frame.trim?.outMs ?? frame.durationMs,
-                  },
-                });
-              }}
-              className="w-full accent-forth"
-            />
-            <input
-              type="range"
-              min={0}
-              max={frame.durationMs}
-              step={100}
-              value={frame.trim?.outMs ?? frame.durationMs}
-              onChange={(e) => {
-                const outMs = Math.max(
-                  Number(e.target.value),
-                  (frame.trim?.inMs ?? 0) + 200
-                );
-                updateFrame(frame.id, {
-                  trim: { inMs: frame.trim?.inMs ?? 0, outMs },
-                });
-              }}
-              className="w-full accent-forth"
-            />
-          </div>
-        </Row>
+        <div className="flex flex-col gap-[12px]">
+          <VideoCutEditor
+            durationMs={frame.durationMs}
+            segments={getSegments(frame)}
+            onChange={(segments: Segment[]) =>
+              updateFrame(frame.id, { segments })
+            }
+          />
+          <RenderPanel frame={frame} />
+        </div>
       ) : (
         <Row label={`Hold · ${(frame.durationMs / 1000).toFixed(1)}s`}>
           <input

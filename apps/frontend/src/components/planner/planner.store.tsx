@@ -31,21 +31,24 @@ export function makeFrameFromAsset(
   albumName?: string
 ): Frame {
   const isVideo = asset.type === 'VIDEO';
+  const clipMs = isVideo && asset.durationMs ? asset.durationMs : 0;
   return {
     id: uid('f'),
     assetId: asset.id,
     assetType: asset.type,
-    durationMs:
-      isVideo && asset.durationMs ? asset.durationMs : DEFAULT_FRAME_MS,
+    durationMs: isVideo && clipMs ? clipMs : DEFAULT_FRAME_MS,
     fit: 'cover',
     background: '#000000',
     albumName,
-    trim:
-      isVideo && asset.durationMs
-        ? { inMs: 0, outMs: asset.durationMs }
-        : undefined,
+    // A fresh video starts with one keeper segment spanning the whole clip.
+    segments:
+      isVideo && clipMs ? [{ id: uid('s'), inMs: 0, outMs: clipMs }] : undefined,
     overlays: [],
   };
+}
+
+export function makeSegment(inMs: number, outMs: number) {
+  return { id: uid('s'), inMs, outMs };
 }
 
 export function makeOverlay(): Overlay {

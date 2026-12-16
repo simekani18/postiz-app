@@ -77,6 +77,21 @@ export class TrimDto {
   outMs: number;
 }
 
+// One keeper segment of a clip. A video frame can hold several (multi-cut).
+export class SegmentDto {
+  @IsString()
+  @IsDefined()
+  id: string;
+
+  @IsNumber()
+  @Min(0)
+  inMs: number;
+
+  @IsNumber()
+  @Min(0)
+  outMs: number;
+}
+
 export class FrameDto {
   @IsString()
   @IsDefined()
@@ -104,6 +119,12 @@ export class FrameDto {
   @ValidateNested()
   @Type(() => TrimDto)
   trim?: TrimDto;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SegmentDto)
+  segments?: SegmentDto[];
 
   @IsOptional()
   @IsString()
@@ -192,4 +213,23 @@ export class AudioSearchDto {
   @IsOptional()
   @IsString()
   q?: string;
+}
+
+export class RenderCutsDto {
+  @IsString()
+  @IsDefined()
+  assetId: string;
+
+  @IsIn(['separate', 'join'])
+  mode: 'separate' | 'join';
+
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SegmentDto)
+  @IsDefined()
+  segments: SegmentDto[];
 }

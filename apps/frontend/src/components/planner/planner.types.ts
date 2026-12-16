@@ -27,16 +27,48 @@ export interface Trim {
   outMs: number;
 }
 
+// One keeper segment of a clip. A video frame can hold several (multi-cut).
+export interface Segment {
+  id: string;
+  inMs: number;
+  outMs: number;
+}
+
 export interface Frame {
   id: string;
   assetId: string;
   assetType: 'IMAGE' | 'VIDEO';
-  durationMs: number;
+  durationMs: number; // for video, the clip's intrinsic length in ms
   fit: Fit;
   background: string;
-  trim?: Trim;
+  trim?: Trim; // legacy single-cut; read-only back-compat
+  segments?: Segment[]; // multi-cut keeper segments
   albumName?: string;
   overlays: Overlay[];
+}
+
+// The effective keeper segments of a video frame, tolerant of older plans that
+// only had a single `trim` (or nothing).
+export function getSegments(frame: Frame): Segment[] {
+  if (frame.segments && frame.segments.length) {
+    return frame.segments;
+  }
+  if (frame.trim) {
+    return [{ id: 'legacy', inMs: frame.trim.inMs, outMs: frame.trim.outMs }];
+  }
+  return [{ id: 'full', inMs: 0, outMs: frame.durationMs }];
+}
+
+// Total play length of a video frame = sum of its segments; images use their
+// hold duration.
+export function effectiveDurationMs(frame: Frame): number {
+  if (frame.assetType !== 'VIDEO') {
+    return frame.durationMs;
+  }
+  return getSegments(frame).reduce(
+    (a, s) => a + Math.max(0, s.outMs - s.inMs),
+    0
+  );
 }
 
 export interface Song {
