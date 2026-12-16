@@ -1,0 +1,195 @@
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsBoolean,
+  IsDefined,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+// A single text layer placed on a frame. Position is stored as a percentage of
+// the canvas so it survives any preview size.
+export class OverlayDto {
+  @IsString()
+  @IsDefined()
+  id: string;
+
+  @IsString()
+  text: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  xPct: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  yPct: number;
+
+  @IsNumber()
+  @Min(1)
+  @Max(40)
+  sizePct: number;
+
+  @IsString()
+  fontKey: string;
+
+  @IsString()
+  color: string;
+
+  @IsOptional()
+  @IsString()
+  background?: string;
+
+  @IsOptional()
+  @IsIn(['left', 'center', 'right'])
+  align?: 'left' | 'center' | 'right';
+
+  @IsOptional()
+  @IsIn(['normal', 'bold'])
+  weight?: 'normal' | 'bold';
+
+  @IsOptional()
+  @IsBoolean()
+  italic?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(10)
+  @Max(100)
+  widthPct?: number;
+}
+
+// The in/out trim points for a video frame, in milliseconds.
+export class TrimDto {
+  @IsNumber()
+  @Min(0)
+  inMs: number;
+
+  @IsNumber()
+  @Min(0)
+  outMs: number;
+}
+
+export class FrameDto {
+  @IsString()
+  @IsDefined()
+  id: string;
+
+  @IsString()
+  @IsDefined()
+  assetId: string;
+
+  @IsIn(['IMAGE', 'VIDEO'])
+  assetType: 'IMAGE' | 'VIDEO';
+
+  @IsNumber()
+  @Min(300)
+  @Max(60000)
+  durationMs: number;
+
+  @IsIn(['cover', 'contain'])
+  fit: 'cover' | 'contain';
+
+  @IsString()
+  background: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => TrimDto)
+  trim?: TrimDto;
+
+  @IsOptional()
+  @IsString()
+  albumName?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => OverlayDto)
+  overlays: OverlayDto[];
+}
+
+export class SongDto {
+  @IsString()
+  @IsDefined()
+  audioId: string;
+
+  @IsString()
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  artist?: string;
+
+  @IsOptional()
+  @IsNumber()
+  durationMs?: number;
+
+  @IsOptional()
+  @IsString()
+  previewUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  coverUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  link?: string;
+
+  @IsIn(['meta', 'bank'])
+  source: 'meta' | 'bank';
+}
+
+// The canvas document. schemaVersion lets us migrate stored plans later.
+export class PlanDataDto {
+  @IsNumber()
+  schemaVersion: number;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FrameDto)
+  frames: FrameDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SongDto)
+  song?: SongDto;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+export class UpsertStoryPlanDto {
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @IsString()
+  @IsDefined()
+  name: string;
+
+  @IsIn(['9:16', '4:5', '1:1'])
+  format: '9:16' | '4:5' | '1:1';
+
+  @IsIn(['story', 'post', 'reel'])
+  kind: 'story' | 'post' | 'reel';
+
+  @ValidateNested()
+  @Type(() => PlanDataDto)
+  @IsDefined()
+  data: PlanDataDto;
+}
+
+export class AudioSearchDto {
+  @IsOptional()
+  @IsString()
+  q?: string;
+}

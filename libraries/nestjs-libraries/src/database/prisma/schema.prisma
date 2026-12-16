@@ -38,6 +38,7 @@ model Organization {
   post                Post[]               @relation("organization")
   submittedPost       Post[]               @relation("submittedForOrg")
   sets                Sets[]
+  storyPlans          StoryPlan[]
   signatures          Signatures[]
   subscription        Subscription?
   tags                Tags[]
@@ -1938,4 +1939,19 @@ model Announcement {
   description String
   color       AnnouncementColor @default(INFO)
   createdAt   DateTime          @default(now())
+}
+
+model StoryPlan {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  format         String       @default("9:16")
+  kind           String       @default("story")
+  data           Json
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
 }

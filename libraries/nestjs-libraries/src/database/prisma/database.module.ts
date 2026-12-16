@@ -17,6 +17,10 @@ import { MediaRepository } from '@gitroom/nestjs-libraries/database/prisma/media
 import { NotificationsRepository } from '@gitroom/nestjs-libraries/database/prisma/notifications/notifications.repository';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { EncryptionService } from '@gitroom/nestjs-libraries/services/encryption.service';
+import { PlannerService } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.service';
+import { PlannerRepository } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.repository';
+import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service';
+import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
 import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
@@ -118,6 +122,10 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     ShortLinkService,
     SetsService,
     SetsRepository,
+    PlannerService,
+    PlannerRepository,
+    ImmichService,
+    MetaAudioService,
     ThirdPartyRepository,
     ThirdPartyService,
     OAuthRepository,
