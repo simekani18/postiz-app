@@ -232,4 +232,10 @@ export class RenderCutsDto {
   @Type(() => SegmentDto)
   @IsDefined()
   segments: SegmentDto[];
+
+  // Optional look (3D LUT) id - a .cube filename from the looks catalogue. The
+  // renderer validates it against the catalogue dir; omit for no grade.
+  @IsOptional()
+  @IsString()
+  look?: string;
 }

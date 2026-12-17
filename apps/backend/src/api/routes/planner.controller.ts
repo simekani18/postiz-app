@@ -156,6 +156,15 @@ export class PlannerController {
     return this._metaAudioService.search(org.id, q);
   }
 
+  // ---- Looks catalogue (owner org only) ----
+  // Lists the 3D-LUT looks available to the renderer. Drop a .cube in the
+  // bind-mounted LUT dir on the host and it appears here automatically.
+  @Get('/looks')
+  async looks(@GetOrgFromRequest() org: Organization) {
+    this.assertImmichOwner(org);
+    return this._renderService.listLooks();
+  }
+
   // ---- Render cuts (owner org only) ----
   // Cuts the chosen segments of one Immich video into real MP4(s) via ffmpeg
   // on the server and files them in the Postiz media library. Plan-only data is
@@ -171,7 +180,8 @@ export class PlannerController {
       body.assetId,
       body.segments,
       body.mode,
-      body.name || 'cut'
+      body.name || 'cut',
+      body.look
     );
     return { mode: body.mode, clips };
   }

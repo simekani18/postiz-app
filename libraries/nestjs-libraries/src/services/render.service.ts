@@ -3,7 +3,7 @@ import { spawn } from 'child_process';
 import { createWriteStream, promises as fsp } from 'fs';
 import { Readable } from 'stream';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { basename, join } from 'path';
 import { randomBytes } from 'crypto';
 import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
@@ -26,6 +26,11 @@ const MAX_SEGMENT_MS = 300_000; // 5 min
 const MAX_TOTAL_MS = 600_000; // 10 min
 const FFMPEG_TIMEOUT_MS = 240_000;
 
+// Look (3D LUT) catalogue. Drop .cube files in this bind-mounted dir to add a
+// look; it appears automatically. A look is never required - no look = no grade,
+// so behaviour is unchanged unless one is explicitly chosen.
+const LUT_DIR = process.env.PLANNER_LUT_DIR || '/luts';
+
 // Single responsibility: turn a set of in/out segments of one Immich video into
 // real MP4 file(s) on disk (self-hosted ffmpeg), registered in the Postiz media
 // library. It never writes back to Immich. Source is the Immich playback mp4
@@ -39,6 +44,50 @@ export class RenderService {
 
   private rand() {
     return randomBytes(12).toString('hex');
+  }
+
+  // Turns a .cube filename into a readable label: "Kodak2383.cube" -> "Kodak 2383".
+  private prettyLook(file: string): string {
+    return file
+      .replace(/\.cube$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/([A-Za-z])(\d)/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Lists the available looks (3D LUTs) in the catalogue dir. Empty if none /
+  // the dir is absent, so the feature degrades to "no looks" without erroring.
+  async listLooks(): Promise<{ id: string; label: string }[]> {
+    try {
+      const files = await fsp.readdir(LUT_DIR);
+      return files
+        .filter((f) => f.toLowerCase().endsWith('.cube'))
+        .sort()
+        .map((f) => ({ id: f, label: this.prettyLook(f) }));
+    } catch {
+      return [];
+    }
+  }
+
+  // Resolves a requested look id to a safe absolute .cube path inside LUT_DIR.
+  // basename() strips any path so a request can never traverse out of the dir.
+  private async resolveLook(look?: string): Promise<string | null> {
+    if (!look) {
+      return null;
+    }
+    const base = basename(look);
+    if (!base.toLowerCase().endsWith('.cube')) {
+      throw new BadRequestException('Invalid look');
+    }
+    const full = join(LUT_DIR, base);
+    try {
+      await fsp.access(full);
+    } catch {
+      throw new BadRequestException('Unknown look');
+    }
+    return full;
   }
 
   private validate(segments: RenderSegment[]) {
@@ -111,14 +160,21 @@ export class RenderService {
   }
 
   // Cuts one segment, re-encoding for frame accuracy and a uniform codec so
-  // joined output can concat with -c copy.
-  private async cutSegment(src: string, seg: RenderSegment, out: string) {
+  // joined output can concat with -c copy. When a look (3D LUT path) is given it
+  // is baked in here, so join mode's -c copy keeps the graded segments as-is.
+  private async cutSegment(
+    src: string,
+    seg: RenderSegment,
+    out: string,
+    lut: string | null
+  ) {
     const inSec = (seg.inMs / 1000).toFixed(3);
     const durSec = ((seg.outMs - seg.inMs) / 1000).toFixed(3);
     await this.runFfmpeg([
       '-i', src,
       '-ss', inSec,
       '-t', durSec,
+      ...(lut ? ['-vf', `lut3d=${lut}`] : []),
       '-c:v', 'libx264',
       '-preset', 'veryfast',
       '-crf', '20',
@@ -173,9 +229,11 @@ export class RenderService {
     assetId: string,
     segments: RenderSegment[],
     mode: 'separate' | 'join',
-    baseName: string
+    baseName: string,
+    look?: string
   ): Promise<RenderedClip[]> {
     this.validate(segments);
+    const lut = await this.resolveLook(look);
     const safeName = (baseName || 'cut').replace(/[^\w\- ]+/g, '').trim() || 'cut';
     const src = await this.fetchSource(assetId);
     const temps: string[] = [];
@@ -184,7 +242,7 @@ export class RenderService {
       for (let i = 0; i < segments.length; i++) {
         const out = join(tmpdir(), `plan-seg-${this.rand()}.mp4`);
         temps.push(out);
-        await this.cutSegment(src, segments[i], out);
+        await this.cutSegment(src, segments[i], out, lut);
         pieces.push(out);
       }
 

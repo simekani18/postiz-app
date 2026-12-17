@@ -1,6 +1,6 @@
 'use client';
 
-import React, { FC, useState } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { usePlanner } from './planner.store';
 import { FONTS } from './planner.fonts';
@@ -17,6 +17,32 @@ const RenderPanel: FC<{ frame: Frame }> = ({ frame }) => {
     { name: string; path: string }[] | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const [looks, setLooks] = useState<{ id: string; label: string }[]>([]);
+  const [look, setLook] = useState<string>('');
+
+  // Load the look (3D LUT) catalogue once. Defaults to None so the render is
+  // unchanged unless a look is chosen; the user swaps freely between them.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const res = await fetch('/planner/looks');
+        if (!res.ok) {
+          return;
+        }
+        const data = await res.json();
+        if (live && Array.isArray(data)) {
+          setLooks(data);
+        }
+      } catch {
+        // looks are optional; ignore
+      }
+    })();
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const run = async (mode: 'separate' | 'join') => {
     setBusy(true);
@@ -29,6 +55,7 @@ const RenderPanel: FC<{ frame: Frame }> = ({ frame }) => {
           assetId: frame.assetId,
           mode,
           name: frame.albumName || 'cut',
+          look: look || undefined,
           segments: getSegments(frame).map((s) => ({
             id: s.id,
             inMs: Math.round(s.inMs),
@@ -55,6 +82,26 @@ const RenderPanel: FC<{ frame: Frame }> = ({ frame }) => {
 
   return (
     <div className="flex flex-col gap-[8px]">
+      {looks.length > 0 && (
+        <div className="flex items-center gap-[8px]">
+          <span className="text-[11px] uppercase tracking-wide text-textColor/50">
+            Look
+          </span>
+          <select
+            value={look}
+            onChange={(e) => setLook(e.target.value)}
+            disabled={busy}
+            className="flex-1 bg-newColColor rounded-[8px] p-[7px] text-[12px] outline-none disabled:opacity-50"
+          >
+            <option value="">None (raw)</option>
+            {looks.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="flex gap-[8px]">
         <button
           disabled={busy}
