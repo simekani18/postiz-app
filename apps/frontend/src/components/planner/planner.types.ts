@@ -87,6 +87,8 @@ export interface PlanData {
   frames: Frame[];
   song?: Song;
   notes?: string;
+  feedOrder?: number; // position in the feed-grid planner (lower = earlier)
+  inFeed?: boolean; // whether this draft shows in the feed grid (default true)
 }
 
 export interface Plan {
@@ -103,6 +105,21 @@ export interface PlanSummary {
   format: PlanFormat;
   kind: PlanKind;
   updatedAt: string;
+}
+
+// A full plan row as returned by GET /planner/plans (findMany returns data too).
+export interface PlanRow extends Plan {
+  id: string;
+  updatedAt?: string;
+}
+
+// The cover asset id for a plan = its first frame; null if the plan is empty.
+export function planCover(plan: Plan): string | null {
+  return plan.data.frames[0]?.assetId ?? null;
+}
+
+export function isInFeed(plan: Plan): boolean {
+  return plan.data.inFeed !== false; // default: included
 }
 
 export interface ImmichAlbum {

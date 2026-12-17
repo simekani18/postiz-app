@@ -8,6 +8,8 @@ import { ImmichAlbum, ImmichAsset } from './planner.types';
 import { assetThumb } from './media.url';
 import {
   IconChevronLeft,
+  IconImage,
+  IconPlay,
   IconPlus,
   IconVideo,
 } from './planner.icons';
@@ -17,7 +19,7 @@ import {
 export const ImmichBrowser: FC = () => {
   const fetch = useFetch();
   const { backendUrl } = useVariables();
-  const { addAssets } = usePlanner();
+  const { addAssets, draftFromAssets } = usePlanner();
 
   const [albums, setAlbums] = useState<ImmichAlbum[]>([]);
   const [album, setAlbum] = useState<ImmichAlbum | null>(null);
@@ -68,10 +70,23 @@ export const ImmichBrowser: FC = () => {
   const toggle = (id: string) =>
     setPicked((p) => ({ ...p, [id]: !p[id] }));
 
+  const chosenAssets = () => assets.filter((a) => picked[a.id]);
+
   const addPicked = () => {
-    const chosen = assets.filter((a) => picked[a.id]);
+    const chosen = chosenAssets();
     if (chosen.length) {
       addAssets(chosen, album?.name);
+      setPicked({});
+    }
+  };
+
+  // Build a brand-new draft straight from the current selection. Reels pre-cut
+  // each video to a short beat; carousels hold stills. The draft loads into the
+  // canvas and autosaves, so it shows up in the plan list and feed grid.
+  const draftFrom = (kind: 'reel' | 'post') => {
+    const chosen = chosenAssets();
+    if (chosen.length) {
+      draftFromAssets(chosen, kind);
       setPicked({});
     }
   };
@@ -160,14 +175,34 @@ export const ImmichBrowser: FC = () => {
           </div>
         )}
       </div>
-      <div className="p-[10px] border-t border-newColColor">
+      <div className="p-[10px] border-t border-newColColor flex flex-col gap-[6px]">
+        <div className="flex gap-[6px]">
+          <button
+            disabled={!pickedCount}
+            onClick={() => draftFrom('reel')}
+            title="Draft a reel from the selected clips/photos"
+            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
+          >
+            <IconPlay size={14} />
+            Draft reel
+          </button>
+          <button
+            disabled={!pickedCount}
+            onClick={() => draftFrom('post')}
+            title="Draft a carousel from the selected photos"
+            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
+          >
+            <IconImage size={14} />
+            Draft carousel
+          </button>
+        </div>
         <button
           disabled={!pickedCount}
           onClick={addPicked}
-          className="w-full flex items-center justify-center gap-[6px] py-[9px] rounded-[8px] bg-forth text-white text-[13px] disabled:opacity-40"
+          className="w-full flex items-center justify-center gap-[6px] py-[8px] rounded-[8px] bg-newColColor hover:bg-forth/40 text-[12px] disabled:opacity-40"
         >
-          <IconPlus size={16} />
-          Add {pickedCount || ''} to plan
+          <IconPlus size={15} />
+          Add {pickedCount || ''} to current plan
         </button>
       </div>
     </div>

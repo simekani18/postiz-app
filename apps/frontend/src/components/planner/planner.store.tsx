@@ -19,8 +19,11 @@ import {
   Plan,
   PlanFormat,
   PlanKind,
+  SCHEMA_VERSION,
   Song,
 } from './planner.types';
+
+const REEL_BEAT_MS = 2500;
 
 function uid(prefix: string) {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
@@ -51,6 +54,41 @@ export function makeSegment(inMs: number, outMs: number) {
   return { id: uid('s'), inMs, outMs };
 }
 
+// Build frames for a brand-new draft from a user-chosen selection of assets.
+// For reels every video is pre-cut to a short opening beat so the draft reads
+// tight on first preview; carousels keep each asset as a still.
+export function draftFramesFromAssets(
+  assets: ImmichAsset[],
+  kind: PlanKind
+): Frame[] {
+  return assets.map((a) => {
+    const f = makeFrameFromAsset(a);
+    if (kind === 'reel' && f.assetType === 'VIDEO' && f.durationMs) {
+      const beat = Math.min(REEL_BEAT_MS, f.durationMs);
+      f.segments = [{ id: uid('s'), inMs: 0, outMs: beat }];
+    }
+    return f;
+  });
+}
+
+// A fresh plan assembled from a selection. Reels go 9:16, carousels 4:5.
+export function draftPlanFromAssets(
+  assets: ImmichAsset[],
+  kind: Extract<PlanKind, 'reel' | 'post'>
+): Plan {
+  return {
+    name:
+      kind === 'reel' ? 'Reel from selection' : 'Carousel from selection',
+    format: kind === 'reel' ? '9:16' : '4:5',
+    kind,
+    data: {
+      schemaVersion: SCHEMA_VERSION,
+      frames: draftFramesFromAssets(assets, kind),
+      inFeed: true,
+    },
+  };
+}
+
 export function makeOverlay(): Overlay {
   return {
     id: uid('o'),
@@ -76,6 +114,7 @@ interface State {
 
 type Action =
   | { type: 'LOAD'; plan: Plan }
+  | { type: 'DRAFT'; plan: Plan }
   | { type: 'META'; patch: Partial<Pick<Plan, 'name' | 'format' | 'kind'>> }
   | { type: 'ADD_FRAMES'; frames: Frame[] }
   | { type: 'REMOVE_FRAME'; id: string }
@@ -112,6 +151,16 @@ function reducer(state: State, action: Action): State {
         selectedFrameId: action.plan.data.frames[0]?.id,
         selectedOverlayId: undefined,
         dirty: false,
+        saving: false,
+      };
+    // Like LOAD but for a freshly-built draft that has never been saved: mark
+    // dirty so the debounced autosave persists it immediately.
+    case 'DRAFT':
+      return {
+        plan: action.plan,
+        selectedFrameId: action.plan.data.frames[0]?.id,
+        selectedOverlayId: undefined,
+        dirty: true,
         saving: false,
       };
     case 'META':
@@ -262,6 +311,10 @@ interface PlannerContextValue {
   load: (plan: Plan) => void;
   setMeta: (patch: Partial<Pick<Plan, 'name' | 'format' | 'kind'>>) => void;
   addAssets: (assets: ImmichAsset[], albumName?: string) => void;
+  draftFromAssets: (
+    assets: ImmichAsset[],
+    kind: Extract<PlanKind, 'reel' | 'post'>
+  ) => void;
   removeFrame: (id: string) => void;
   reorder: (frames: Frame[]) => void;
   updateFrame: (id: string, patch: Partial<Frame>) => void;
@@ -342,6 +395,8 @@ export const PlannerProvider: React.FC<{
           type: 'ADD_FRAMES',
           frames: assets.map((a) => makeFrameFromAsset(a, albumName)),
         }),
+      draftFromAssets: (assets, kind) =>
+        dispatch({ type: 'DRAFT', plan: draftPlanFromAssets(assets, kind) }),
       removeFrame: (id) => dispatch({ type: 'REMOVE_FRAME', id }),
       reorder: (frames) => dispatch({ type: 'REORDER', frames }),
       updateFrame: (id, patch) => dispatch({ type: 'UPDATE_FRAME', id, patch }),

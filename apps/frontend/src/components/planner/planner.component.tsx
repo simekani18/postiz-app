@@ -8,7 +8,7 @@ import {
   Plan,
   PlanFormat,
   PlanKind,
-  PlanSummary,
+  PlanRow,
   SCHEMA_VERSION,
 } from './planner.types';
 import { CanvasPreview } from './canvas.preview';
@@ -16,7 +16,9 @@ import { FrameStrip } from './frame.strip';
 import { ImmichBrowser } from './immich.browser';
 import { FrameInspector } from './frame.inspector';
 import { SongPicker } from './song.picker';
+import { FeedGrid } from './feed.grid';
 import {
+  IconGrid,
   IconImage,
   IconLayout,
   IconMusic,
@@ -28,37 +30,17 @@ import {
 const FORMATS: PlanFormat[] = ['9:16', '4:5', '1:1'];
 const KINDS: PlanKind[] = ['story', 'post', 'reel'];
 type Tab = 'media' | 'edit' | 'music';
+type View = 'editor' | 'feed';
 
 const Workspace: FC<{
-  plans: PlanSummary[];
+  plans: PlanRow[];
   reload: () => void;
-}> = ({ plans, reload }) => {
+  openPlan: (id: string) => void;
+}> = ({ plans, reload, openPlan }) => {
   const fetch = useFetch();
   const { state, load, setMeta } = usePlanner();
   const { plan, saving, dirty } = state;
   const [tab, setTab] = useState<Tab>('media');
-
-  const openPlan = useCallback(
-    async (id: string) => {
-      const res = await fetch(`/planner/plans/${id}`);
-      if (!res.ok) return;
-      const row = await res.json();
-      const loaded: Plan = {
-        id: row.id,
-        name: row.name,
-        format: row.format,
-        kind: row.kind,
-        data: {
-          schemaVersion: row.data?.schemaVersion ?? SCHEMA_VERSION,
-          frames: row.data?.frames ?? [],
-          song: row.data?.song,
-          notes: row.data?.notes,
-        },
-      };
-      load(loaded);
-    },
-    [fetch, load]
-  );
 
   const deletePlan = useCallback(
     async (id: string) => {
@@ -198,9 +180,85 @@ const Workspace: FC<{
   );
 };
 
+const PlannerInner: FC<{
+  plans: PlanRow[];
+  reload: () => void;
+}> = ({ plans, reload }) => {
+  const fetch = useFetch();
+  const { load } = usePlanner();
+  const [view, setView] = useState<View>('editor');
+
+  const openPlan = useCallback(
+    async (id: string) => {
+      const res = await fetch(`/planner/plans/${id}`);
+      if (!res.ok) return;
+      const row = await res.json();
+      const loaded: Plan = {
+        id: row.id,
+        name: row.name,
+        format: row.format,
+        kind: row.kind,
+        data: {
+          schemaVersion: row.data?.schemaVersion ?? SCHEMA_VERSION,
+          frames: row.data?.frames ?? [],
+          song: row.data?.song,
+          notes: row.data?.notes,
+          feedOrder: row.data?.feedOrder,
+          inFeed: row.data?.inFeed,
+        },
+      };
+      load(loaded);
+    },
+    [fetch, load]
+  );
+
+  return (
+    <div className="p-[12px]">
+      <div className="flex items-center gap-[10px] mb-[12px]">
+        <IconType size={18} />
+        <h1 className="text-[17px] font-medium">Planner</h1>
+        <span className="text-[12px] text-textColor/50 flex-1 min-w-0 truncate">
+          Plan posts &amp; stories from your photo library — preview only,
+          nothing is posted.
+        </span>
+        <div className="flex gap-[4px] bg-newColColor rounded-[8px] p-[3px] shrink-0">
+          {(
+            [
+              ['editor', 'Editor', <IconLayout key="e" size={14} />],
+              ['feed', 'Feed', <IconGrid key="f" size={14} />],
+            ] as [View, string, React.ReactNode][]
+          ).map(([key, label, icon]) => (
+            <button
+              key={key}
+              onClick={() => setView(key)}
+              className={`flex items-center gap-[5px] px-[12px] py-[5px] rounded-[6px] text-[12px] ${
+                view === key ? 'bg-forth text-white' : 'text-textColor/70'
+              }`}
+            >
+              {icon} {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {view === 'editor' ? (
+        <Workspace plans={plans} reload={reload} openPlan={openPlan} />
+      ) : (
+        <FeedGrid
+          plans={plans}
+          openPlan={(id) => {
+            setView('editor');
+            openPlan(id);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
 export const PlannerComponent: FC = () => {
   const fetch = useFetch();
-  const [plans, setPlans] = useState<PlanSummary[]>([]);
+  const [plans, setPlans] = useState<PlanRow[]>([]);
 
   const reload = useCallback(async () => {
     try {
@@ -218,17 +276,8 @@ export const PlannerComponent: FC = () => {
   }, [reload]);
 
   return (
-    <div className="p-[12px]">
-      <div className="flex items-center gap-[8px] mb-[12px]">
-        <IconType size={18} />
-        <h1 className="text-[17px] font-medium">Planner</h1>
-        <span className="text-[12px] text-textColor/50">
-          Plan posts &amp; stories from your photo library — preview only, nothing is posted.
-        </span>
-      </div>
-      <PlannerProvider onSaved={reload}>
-        <Workspace plans={plans} reload={reload} />
-      </PlannerProvider>
-    </div>
+    <PlannerProvider onSaved={reload}>
+      <PlannerInner plans={plans} reload={reload} />
+    </PlannerProvider>
   );
 };
