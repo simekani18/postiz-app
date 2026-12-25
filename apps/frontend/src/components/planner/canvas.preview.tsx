@@ -1,26 +1,15 @@
 'use client';
 
-import React, {
-  FC,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { useVariables } from '@gitroom/react/helpers/variable.context';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { usePlanner } from './planner.store';
-import {
-  ASPECT,
-  effectiveDurationMs,
-  Frame,
-  getSegments,
-  Overlay,
-} from './planner.types';
+import { ASPECT, effectiveDurationMs, Overlay } from './planner.types';
 import { fontStack } from './planner.fonts';
-import { assetThumb, assetVideo } from './media.url';
+import { FrameMedia } from './frame.media';
+import { usePreview } from './fullscreen.preview';
 import {
   IconChevronLeft,
   IconChevronRight,
+  IconExpand,
   IconPause,
   IconPlay,
 } from './planner.icons';
@@ -141,82 +130,9 @@ const OverlayView: FC<{
   );
 };
 
-// One frame's media filling the canvas, honoring fit + background + trim.
-const FrameMedia: FC<{ frame: Frame; playing: boolean }> = ({
-  frame,
-  playing,
-}) => {
-  const { backendUrl } = useVariables();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const segIdx = useRef(0);
-  const objectFit = frame.fit === 'contain' ? 'contain' : 'cover';
-  const segs = frame.assetType === 'VIDEO' ? getSegments(frame) : [];
-  const segsKey = JSON.stringify(segs);
-
-  // Play the keeper segments of the clip in order, looping back to the first
-  // after the last — so a multi-cut clip previews as its stitched result.
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v || frame.assetType !== 'VIDEO' || !segs.length) return;
-    segIdx.current = 0;
-    const seekToCurrent = () => {
-      const s = segs[Math.min(segIdx.current, segs.length - 1)];
-      if (s) v.currentTime = s.inMs / 1000;
-    };
-    const onLoaded = () => seekToCurrent();
-    const onTime = () => {
-      const cur = segs[segIdx.current];
-      if (!cur) return;
-      if (v.currentTime >= cur.outMs / 1000 - 0.02) {
-        segIdx.current = (segIdx.current + 1) % segs.length;
-        v.currentTime = segs[segIdx.current].inMs / 1000;
-      }
-    };
-    if (v.readyState >= 1) seekToCurrent();
-    v.addEventListener('loadedmetadata', onLoaded);
-    v.addEventListener('timeupdate', onTime);
-    return () => {
-      v.removeEventListener('loadedmetadata', onLoaded);
-      v.removeEventListener('timeupdate', onTime);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame.assetId, frame.assetType, segsKey]);
-
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (playing) {
-      v.play().catch(() => undefined);
-    } else {
-      v.pause();
-    }
-  }, [playing]);
-
-  if (frame.assetType === 'VIDEO') {
-    return (
-      <video
-        ref={videoRef}
-        src={assetVideo(backendUrl, frame.assetId)}
-        muted
-        playsInline
-        loop
-        className="w-full h-full"
-        style={{ objectFit, background: frame.background }}
-      />
-    );
-  }
-  return (
-    <img
-      src={assetThumb(backendUrl, frame.assetId, 'preview')}
-      alt=""
-      className="w-full h-full"
-      style={{ objectFit, background: frame.background }}
-    />
-  );
-};
-
 export const CanvasPreview: FC = () => {
   const { state, selectFrame, selectOverlay, updateOverlay } = usePlanner();
+  const { open: openPreview } = usePreview();
   const { plan, selectedFrameId, selectedOverlayId } = state;
   const frames = plan.data.frames;
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -288,7 +204,9 @@ export const CanvasPreview: FC = () => {
               >
                 <div
                   className="h-full bg-white"
-                  style={{ width: i < index ? '100%' : i === index ? '100%' : '0%' }}
+                  style={{
+                    width: i < index ? '100%' : i === index ? '100%' : '0%',
+                  }}
                 />
               </div>
             ))}
@@ -336,6 +254,13 @@ export const CanvasPreview: FC = () => {
         <div className="text-[12px] text-textColor/60 w-[64px] text-center">
           {index + 1} / {frames.length}
         </div>
+        <button
+          onClick={openPreview}
+          className="opacity-80 hover:opacity-100"
+          title="Full screen (space bar)"
+        >
+          <IconExpand size={18} />
+        </button>
       </div>
     </div>
   );

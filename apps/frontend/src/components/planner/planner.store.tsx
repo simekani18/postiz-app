@@ -12,22 +12,23 @@ import React, {
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import {
   DEFAULT_FRAME_MS,
-  emptyPlan,
   Frame,
   ImmichAsset,
   Overlay,
   Plan,
-  PlanFormat,
   PlanKind,
   SCHEMA_VERSION,
   Song,
 } from './planner.types';
+import {
+  initialPlannerState,
+  plannerReducer,
+  PlannerState,
+  uid,
+} from './planner.reducer';
 
 const REEL_BEAT_MS = 2500;
-
-function uid(prefix: string) {
-  return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
-}
+const AUTOSAVE_MS = 1200;
 
 export function makeFrameFromAsset(
   asset: ImmichAsset,
@@ -45,7 +46,9 @@ export function makeFrameFromAsset(
     albumName,
     // A fresh video starts with one keeper segment spanning the whole clip.
     segments:
-      isVideo && clipMs ? [{ id: uid('s'), inMs: 0, outMs: clipMs }] : undefined,
+      isVideo && clipMs
+        ? [{ id: uid('s'), inMs: 0, outMs: clipMs }]
+        : undefined,
     overlays: [],
   };
 }
@@ -71,15 +74,22 @@ export function draftFramesFromAssets(
   });
 }
 
-// A fresh plan assembled from a selection. Reels go 9:16, carousels 4:5.
+const DRAFT_NAMES: Record<PlanKind, string> = {
+  story: 'Story from selection',
+  reel: 'Reel from selection',
+  post: 'Carousel from selection',
+};
+
+// A fresh plan assembled from a selection. Stories and reels go 9:16,
+// carousels 4:5.
 export function draftPlanFromAssets(
   assets: ImmichAsset[],
-  kind: Extract<PlanKind, 'reel' | 'post'>
+  kind: PlanKind,
+  name?: string
 ): Plan {
   return {
-    name:
-      kind === 'reel' ? 'Reel from selection' : 'Carousel from selection',
-    format: kind === 'reel' ? '9:16' : '4:5',
+    name: name || DRAFT_NAMES[kind],
+    format: kind === 'post' ? '4:5' : '9:16',
     kind,
     data: {
       schemaVersion: SCHEMA_VERSION,
@@ -104,216 +114,16 @@ export function makeOverlay(): Overlay {
   };
 }
 
-interface State {
-  plan: Plan;
-  selectedFrameId?: string;
-  selectedOverlayId?: string;
-  dirty: boolean;
-  saving: boolean;
-}
-
-type Action =
-  | { type: 'LOAD'; plan: Plan }
-  | { type: 'DRAFT'; plan: Plan }
-  | { type: 'META'; patch: Partial<Pick<Plan, 'name' | 'format' | 'kind'>> }
-  | { type: 'ADD_FRAMES'; frames: Frame[] }
-  | { type: 'REMOVE_FRAME'; id: string }
-  | { type: 'REORDER'; frames: Frame[] }
-  | { type: 'UPDATE_FRAME'; id: string; patch: Partial<Frame> }
-  | { type: 'DUPLICATE_FRAME'; id: string }
-  | { type: 'SELECT_FRAME'; id?: string }
-  | { type: 'ADD_OVERLAY'; frameId: string; overlay: Overlay }
-  | {
-      type: 'UPDATE_OVERLAY';
-      frameId: string;
-      overlayId: string;
-      patch: Partial<Overlay>;
-    }
-  | { type: 'REMOVE_OVERLAY'; frameId: string; overlayId: string }
-  | { type: 'SELECT_OVERLAY'; id?: string }
-  | { type: 'SET_SONG'; song?: Song }
-  | { type: 'SET_NOTES'; notes: string }
-  | { type: 'SAVING'; saving: boolean }
-  | { type: 'SAVED'; id: string };
-
-function mapFrames(plan: Plan, fn: (f: Frame) => Frame): Plan {
-  return {
-    ...plan,
-    data: { ...plan.data, frames: plan.data.frames.map(fn) },
-  };
-}
-
-function reducer(state: State, action: Action): State {
-  switch (action.type) {
-    case 'LOAD':
-      return {
-        plan: action.plan,
-        selectedFrameId: action.plan.data.frames[0]?.id,
-        selectedOverlayId: undefined,
-        dirty: false,
-        saving: false,
-      };
-    // Like LOAD but for a freshly-built draft that has never been saved: mark
-    // dirty so the debounced autosave persists it immediately.
-    case 'DRAFT':
-      return {
-        plan: action.plan,
-        selectedFrameId: action.plan.data.frames[0]?.id,
-        selectedOverlayId: undefined,
-        dirty: true,
-        saving: false,
-      };
-    case 'META':
-      return { ...state, plan: { ...state.plan, ...action.patch }, dirty: true };
-    case 'ADD_FRAMES':
-      return {
-        ...state,
-        plan: {
-          ...state.plan,
-          data: {
-            ...state.plan.data,
-            frames: [...state.plan.data.frames, ...action.frames],
-          },
-        },
-        selectedFrameId:
-          state.selectedFrameId || action.frames[0]?.id || undefined,
-        dirty: true,
-      };
-    case 'REMOVE_FRAME': {
-      const frames = state.plan.data.frames.filter((f) => f.id !== action.id);
-      return {
-        ...state,
-        plan: { ...state.plan, data: { ...state.plan.data, frames } },
-        selectedFrameId:
-          state.selectedFrameId === action.id
-            ? frames[0]?.id
-            : state.selectedFrameId,
-        dirty: true,
-      };
-    }
-    case 'REORDER':
-      return {
-        ...state,
-        plan: {
-          ...state.plan,
-          data: { ...state.plan.data, frames: action.frames },
-        },
-        dirty: true,
-      };
-    case 'UPDATE_FRAME':
-      return {
-        ...mapFramesState(state, (f) =>
-          f.id === action.id ? { ...f, ...action.patch } : f
-        ),
-        dirty: true,
-      };
-    case 'DUPLICATE_FRAME': {
-      const src = state.plan.data.frames.find((f) => f.id === action.id);
-      if (!src) return state;
-      const copy: Frame = {
-        ...src,
-        id: uid('f'),
-        overlays: src.overlays.map((o) => ({ ...o, id: uid('o') })),
-      };
-      const idx = state.plan.data.frames.findIndex((f) => f.id === action.id);
-      const frames = [...state.plan.data.frames];
-      frames.splice(idx + 1, 0, copy);
-      return {
-        ...state,
-        plan: { ...state.plan, data: { ...state.plan.data, frames } },
-        selectedFrameId: copy.id,
-        dirty: true,
-      };
-    }
-    case 'SELECT_FRAME':
-      return {
-        ...state,
-        selectedFrameId: action.id,
-        selectedOverlayId: undefined,
-      };
-    case 'ADD_OVERLAY':
-      return {
-        ...mapFramesState(state, (f) =>
-          f.id === action.frameId
-            ? { ...f, overlays: [...f.overlays, action.overlay] }
-            : f
-        ),
-        selectedOverlayId: action.overlay.id,
-        dirty: true,
-      };
-    case 'UPDATE_OVERLAY':
-      return {
-        ...mapFramesState(state, (f) =>
-          f.id === action.frameId
-            ? {
-                ...f,
-                overlays: f.overlays.map((o) =>
-                  o.id === action.overlayId ? { ...o, ...action.patch } : o
-                ),
-              }
-            : f
-        ),
-        dirty: true,
-      };
-    case 'REMOVE_OVERLAY':
-      return {
-        ...mapFramesState(state, (f) =>
-          f.id === action.frameId
-            ? {
-                ...f,
-                overlays: f.overlays.filter((o) => o.id !== action.overlayId),
-              }
-            : f
-        ),
-        selectedOverlayId:
-          state.selectedOverlayId === action.overlayId
-            ? undefined
-            : state.selectedOverlayId,
-        dirty: true,
-      };
-    case 'SELECT_OVERLAY':
-      return { ...state, selectedOverlayId: action.id };
-    case 'SET_SONG':
-      return {
-        ...state,
-        plan: { ...state.plan, data: { ...state.plan.data, song: action.song } },
-        dirty: true,
-      };
-    case 'SET_NOTES':
-      return {
-        ...state,
-        plan: {
-          ...state.plan,
-          data: { ...state.plan.data, notes: action.notes },
-        },
-        dirty: true,
-      };
-    case 'SAVING':
-      return { ...state, saving: action.saving };
-    case 'SAVED':
-      return {
-        ...state,
-        plan: { ...state.plan, id: action.id },
-        dirty: false,
-        saving: false,
-      };
-    default:
-      return state;
-  }
-}
-
-function mapFramesState(state: State, fn: (f: Frame) => Frame): State {
-  return { ...state, plan: mapFrames(state.plan, fn) };
-}
-
 interface PlannerContextValue {
-  state: State;
-  load: (plan: Plan) => void;
+  state: PlannerState;
+  // Pending edits are saved first, unless they belong to a deleted plan.
+  load: (plan: Plan, options?: { discardEdits?: boolean }) => void;
   setMeta: (patch: Partial<Pick<Plan, 'name' | 'format' | 'kind'>>) => void;
   addAssets: (assets: ImmichAsset[], albumName?: string) => void;
   draftFromAssets: (
     assets: ImmichAsset[],
-    kind: Extract<PlanKind, 'reel' | 'post'>
+    kind: PlanKind,
+    name?: string
   ) => void;
   removeFrame: (id: string) => void;
   reorder: (frames: Frame[]) => void;
@@ -340,63 +150,98 @@ export const PlannerProvider: React.FC<{
   onSaved?: (summary: { id: string; name: string }) => void;
 }> = ({ children, onSaved }) => {
   const fetch = useFetch();
-  const [state, dispatch] = useReducer(reducer, undefined, () => ({
-    plan: emptyPlan(),
-    dirty: false,
-    saving: false,
-  }));
+  const [state, dispatch] = useReducer(
+    plannerReducer,
+    undefined,
+    initialPlannerState
+  );
 
-  const saveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const planRef = useRef(state.plan);
-  planRef.current = state.plan;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Saves run one after another, so an older version can never land on top of
+  // a newer one. Ids of brand-new plans are kept per session, so a second save
+  // of the same new plan updates it instead of creating a copy.
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const newIdsRef = useRef(new Map<number, string>());
+  const lastQueuedRef = useRef<Plan | null>(null);
+
+  const save = useCallback(
+    (plan: Plan, session: number) => {
+      lastQueuedRef.current = plan;
+      queueRef.current = queueRef.current.then(async () => {
+        const id = plan.id ?? newIdsRef.current.get(session);
+        try {
+          const res = await fetch('/planner/plans', {
+            method: 'POST',
+            body: JSON.stringify({ ...plan, id }),
+          });
+          const saved = res.ok ? await res.json() : null;
+          if (!saved?.id) {
+            dispatch({ type: 'SAVE_FAILED', session });
+            return;
+          }
+          newIdsRef.current.set(session, saved.id);
+          dispatch({ type: 'SAVED', id: saved.id, session, saved: plan });
+          onSaved?.({ id: saved.id, name: saved.name });
+        } catch {
+          dispatch({ type: 'SAVE_FAILED', session });
+        }
+      });
+    },
+    [fetch, onSaved]
+  );
 
   // Debounced autosave whenever the plan changes. Scratchpad semantics: we
   // persist the recipe JSON, never any media.
   useEffect(() => {
-    if (!state.dirty) {
+    if (!state.dirty || state.saving || state.saveFailed) {
       return;
     }
-    if (saveRef.current) {
-      clearTimeout(saveRef.current);
-    }
-    saveRef.current = setTimeout(async () => {
-      const plan = planRef.current;
+    const timer = setTimeout(() => {
       dispatch({ type: 'SAVING', saving: true });
-      try {
-        const res = await fetch('/planner/plans', {
-          method: 'POST',
-          body: JSON.stringify(plan),
-        });
-        const saved = await res.json();
-        if (saved?.id) {
-          dispatch({ type: 'SAVED', id: saved.id });
-          onSaved?.({ id: saved.id, name: saved.name });
-        } else {
-          dispatch({ type: 'SAVING', saving: false });
-        }
-      } catch {
-        dispatch({ type: 'SAVING', saving: false });
-      }
-    }, 1200);
-    return () => {
-      if (saveRef.current) {
-        clearTimeout(saveRef.current);
-      }
-    };
-  }, [state.plan, state.dirty, fetch, onSaved]);
+      save(state.plan, state.session);
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [
+    state.plan,
+    state.session,
+    state.dirty,
+    state.saving,
+    state.saveFailed,
+    save,
+  ]);
+
+  // Save pending edits before another plan takes the screen.
+  const saveBeforeLeaving = useCallback(() => {
+    const { plan, session, dirty } = stateRef.current;
+    if (dirty && plan !== lastQueuedRef.current) {
+      save(plan, session);
+    }
+  }, [save]);
 
   const value = useMemo<PlannerContextValue>(
     () => ({
       state,
-      load: (plan) => dispatch({ type: 'LOAD', plan }),
+      load: (plan, options) => {
+        if (!options?.discardEdits) {
+          saveBeforeLeaving();
+        }
+        dispatch({ type: 'LOAD', plan });
+      },
       setMeta: (patch) => dispatch({ type: 'META', patch }),
       addAssets: (assets, albumName) =>
         dispatch({
           type: 'ADD_FRAMES',
           frames: assets.map((a) => makeFrameFromAsset(a, albumName)),
         }),
-      draftFromAssets: (assets, kind) =>
-        dispatch({ type: 'DRAFT', plan: draftPlanFromAssets(assets, kind) }),
+      draftFromAssets: (assets, kind, name) => {
+        saveBeforeLeaving();
+        dispatch({
+          type: 'DRAFT',
+          plan: draftPlanFromAssets(assets, kind, name),
+        });
+      },
       removeFrame: (id) => dispatch({ type: 'REMOVE_FRAME', id }),
       reorder: (frames) => dispatch({ type: 'REORDER', frames }),
       updateFrame: (id, patch) => dispatch({ type: 'UPDATE_FRAME', id, patch }),
@@ -413,7 +258,7 @@ export const PlannerProvider: React.FC<{
       setNotes: (notes) => dispatch({ type: 'SET_NOTES', notes }),
       onSaved,
     }),
-    [state, fetch, onSaved]
+    [state, saveBeforeLeaving, onSaved]
   );
 
   return (

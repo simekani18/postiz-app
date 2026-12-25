@@ -17,6 +17,7 @@ import { ImmichBrowser } from './immich.browser';
 import { FrameInspector } from './frame.inspector';
 import { SongPicker } from './song.picker';
 import { FeedGrid } from './feed.grid';
+import { PreviewProvider, usePreview } from './fullscreen.preview';
 import {
   IconGrid,
   IconImage,
@@ -39,21 +40,28 @@ const Workspace: FC<{
 }> = ({ plans, reload, openPlan }) => {
   const fetch = useFetch();
   const { state, load, setMeta } = usePlanner();
-  const { plan, saving, dirty } = state;
+  const { pointAt } = usePreview();
+  const { plan, saving, dirty, saveFailed } = state;
   const [tab, setTab] = useState<Tab>('media');
 
   const deletePlan = useCallback(
     async (id: string) => {
       await fetch(`/planner/plans/${id}`, { method: 'DELETE' });
       if (plan.id === id) {
-        load(emptyPlan());
+        load(emptyPlan(), { discardEdits: true });
       }
       reload();
     },
     [fetch, load, plan.id, reload]
   );
 
-  const status = saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved';
+  const status = saveFailed
+    ? 'Could not save'
+    : saving
+    ? 'Saving…'
+    : dirty
+    ? 'Unsaved changes'
+    : 'Saved';
 
   return (
     <div className="flex gap-[14px] h-[calc(100vh-150px)] min-h-[560px]">
@@ -100,7 +108,10 @@ const Workspace: FC<{
       </div>
 
       {/* Center: canvas */}
-      <div className="flex-1 flex flex-col bg-newBgColorInner rounded-[12px] p-[14px] min-w-0">
+      <div
+        className="flex-1 flex flex-col bg-newBgColorInner rounded-[12px] p-[14px] min-w-0"
+        onMouseEnter={() => pointAt(null)}
+      >
         <div className="flex items-center gap-[10px] mb-[12px]">
           <input
             value={plan.name}
@@ -126,7 +137,9 @@ const Workspace: FC<{
                 key={f}
                 onClick={() => setMeta({ format: f })}
                 className={`px-[10px] py-[5px] rounded-[6px] text-[12px] ${
-                  plan.format === f ? 'bg-forth text-white' : 'text-textColor/70'
+                  plan.format === f
+                    ? 'bg-forth text-white'
+                    : 'text-textColor/70'
                 }`}
               >
                 {f}
@@ -219,7 +232,7 @@ const PlannerInner: FC<{
         <h1 className="text-[17px] font-medium">Planner</h1>
         <span className="text-[12px] text-textColor/50 flex-1 min-w-0 truncate">
           Plan posts &amp; stories from your photo library — preview only,
-          nothing is posted.
+          nothing is posted. Space bar for full screen.
         </span>
         <div className="flex gap-[4px] bg-newColColor rounded-[8px] p-[3px] shrink-0">
           {(
@@ -242,7 +255,9 @@ const PlannerInner: FC<{
       </div>
 
       {view === 'editor' ? (
-        <Workspace plans={plans} reload={reload} openPlan={openPlan} />
+        <PreviewProvider>
+          <Workspace plans={plans} reload={reload} openPlan={openPlan} />
+        </PreviewProvider>
       ) : (
         <FeedGrid
           plans={plans}

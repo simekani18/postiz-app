@@ -12,6 +12,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+// One hour. Generous on purpose: refusing a plan loses the user's edits.
+const MAX_FRAME_MS = 60 * 60 * 1000;
+
 // A single text layer placed on a frame. Position is stored as a percentage of
 // the canvas so it survives any preview size.
 export class OverlayDto {
@@ -104,9 +107,10 @@ export class FrameDto {
   @IsIn(['IMAGE', 'VIDEO'])
   assetType: 'IMAGE' | 'VIDEO';
 
+  // For a video this is the whole clip's length, so it has to allow long clips.
   @IsNumber()
   @Min(300)
-  @Max(60000)
+  @Max(MAX_FRAME_MS)
   durationMs: number;
 
   @IsIn(['cover', 'contain'])

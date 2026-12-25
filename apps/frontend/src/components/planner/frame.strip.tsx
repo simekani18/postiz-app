@@ -6,6 +6,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { usePlanner } from './planner.store';
 import { Frame } from './planner.types';
 import { assetThumb } from './media.url';
+import { usePreview } from './fullscreen.preview';
 import { IconCopy, IconTrash, IconVideo } from './planner.icons';
 
 // Sortable horizontal strip of frames. Drag to reorder; click to select.
@@ -13,6 +14,7 @@ export const FrameStrip: FC = () => {
   const { backendUrl } = useVariables();
   const { state, reorder, selectFrame, removeFrame, duplicateFrame } =
     usePlanner();
+  const { pointAt } = usePreview();
   const { plan, selectedFrameId } = state;
 
   if (!plan.data.frames.length) {
@@ -21,11 +23,9 @@ export const FrameStrip: FC = () => {
 
   return (
     <ReactSortable<Frame>
-      list={plan.data.frames}
-      setList={(next) => {
-        // react-sortablejs tags items; strip anything it added before storing.
-        reorder(next.map((f) => ({ ...f })));
-      }}
+      // The library tags the items it is given, so hand it copies.
+      list={plan.data.frames.map((f) => ({ ...f }))}
+      setList={reorder}
       animation={180}
       className="flex gap-[8px] overflow-x-auto p-[8px] bg-newBgColorInner rounded-[10px]"
     >
@@ -33,6 +33,8 @@ export const FrameStrip: FC = () => {
         <div
           key={f.id}
           onClick={() => selectFrame(f.id)}
+          onMouseEnter={() => pointAt({ id: f.id })}
+          onMouseLeave={() => pointAt(null)}
           className={`group relative shrink-0 w-[68px] h-[120px] rounded-[8px] overflow-hidden cursor-pointer border-2 ${
             f.id === selectedFrameId ? 'border-forth' : 'border-transparent'
           }`}

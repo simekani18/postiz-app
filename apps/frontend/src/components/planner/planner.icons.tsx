@@ -142,3 +142,17 @@ export const IconEyeOff = wrap(
     <line x1="2" y1="2" x2="22" y2="22" />
   </>
 );
+export const IconX = wrap(
+  <>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </>
+);
+export const IconExpand = wrap(
+  <>
+    <polyline points="15 3 21 3 21 9" />
+    <polyline points="9 21 3 21 3 15" />
+    <line x1="21" x2="14" y1="3" y2="10" />
+    <line x1="3" x2="10" y1="21" y2="14" />
+  </>
+);

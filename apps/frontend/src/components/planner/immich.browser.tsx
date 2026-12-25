@@ -1,10 +1,12 @@
 'use client';
 
-import React, { FC, useCallback, useEffect, useState } from 'react';
+import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { usePlanner } from './planner.store';
-import { ImmichAlbum, ImmichAsset } from './planner.types';
+import { makeFrameFromAsset, usePlanner } from './planner.store';
+import { ImmichAlbum, ImmichAsset, PlanKind } from './planner.types';
+import { parseSetName, sectionAlbums } from './set.naming';
+import { usePreview } from './fullscreen.preview';
 import { assetThumb } from './media.url';
 import {
   IconChevronLeft,
@@ -14,12 +16,19 @@ import {
   IconVideo,
 } from './planner.icons';
 
-// Left/right panel that browses Immich albums (supersets first) and adds
+const KIND_LABEL: Record<PlanKind, string> = {
+  story: 'story',
+  reel: 'reel',
+  post: 'carousel',
+};
+
+// Left/right panel that browses Immich albums (curated sets first) and adds
 // chosen assets to the plan as frames. Read-only against Immich.
 export const ImmichBrowser: FC = () => {
   const fetch = useFetch();
   const { backendUrl } = useVariables();
   const { addAssets, draftFromAssets } = usePlanner();
+  const { pointAt } = usePreview();
 
   const [albums, setAlbums] = useState<ImmichAlbum[]>([]);
   const [album, setAlbum] = useState<ImmichAlbum | null>(null);
@@ -59,7 +68,9 @@ export const ImmichBrowser: FC = () => {
       setLoading(true);
       try {
         const res = await fetch(`/planner/immich/albums/${a.id}/assets`);
-        setAssets(res.ok ? await res.json() : []);
+        const found: ImmichAsset[] = res.ok ? await res.json() : [];
+        // Immich lists newest first; a curated set reads from its beginning.
+        setAssets(parseSetName(a.name) ? found.reverse() : found);
       } finally {
         setLoading(false);
       }
@@ -67,8 +78,19 @@ export const ImmichBrowser: FC = () => {
     [fetch]
   );
 
-  const toggle = (id: string) =>
-    setPicked((p) => ({ ...p, [id]: !p[id] }));
+  const sections = useMemo(() => sectionAlbums(albums), [albums]);
+  const set = album ? parseSetName(album.name) : null;
+
+  // Album items as frames, so the full-screen preview can step through them.
+  const previewFrames = useMemo(
+    () => assets.map((a) => ({ ...makeFrameFromAsset(a), id: a.id })),
+    [assets]
+  );
+
+  // Leaving the album also takes its photos off the space bar.
+  useEffect(() => () => pointAt(null), [album, pointAt]);
+
+  const toggle = (id: string) => setPicked((p) => ({ ...p, [id]: !p[id] }));
 
   const chosenAssets = () => assets.filter((a) => picked[a.id]);
 
@@ -91,6 +113,16 @@ export const ImmichBrowser: FC = () => {
     }
   };
 
+  // A curated set already is the selection, so it drafts whole unless some of
+  // its photos were picked.
+  const draftSet = () => {
+    const chosen = pickedCount ? chosenAssets() : assets;
+    if (set && chosen.length) {
+      draftFromAssets(chosen, set.kind, set.title);
+      setPicked({});
+    }
+  };
+
   const pickedCount = Object.values(picked).filter(Boolean).length;
 
   if (error) {
@@ -104,29 +136,44 @@ export const ImmichBrowser: FC = () => {
   if (!album) {
     return (
       <div className="flex flex-col gap-[8px] p-[12px] overflow-auto">
-        {loading && <div className="text-[13px] text-textColor/60">Loading albums…</div>}
-        {albums.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => openAlbum(a)}
-            className="flex items-center gap-[10px] p-[8px] rounded-[8px] bg-newColColor hover:bg-forth/40 text-left transition-colors"
-          >
-            {a.thumbnailAssetId ? (
-              <img
-                src={assetThumb(backendUrl, a.thumbnailAssetId, 'thumbnail')}
-                alt=""
-                className="w-[44px] h-[44px] rounded-[6px] object-cover shrink-0"
-              />
-            ) : (
-              <div className="w-[44px] h-[44px] rounded-[6px] bg-forth/40 shrink-0" />
-            )}
-            <div className="min-w-0">
-              <div className="text-[13px] truncate">{a.name}</div>
-              <div className="text-[11px] text-textColor/50">
-                {a.assetCount} items{a.isSuperset ? ' · superset' : ''}
+        {loading && (
+          <div className="text-[13px] text-textColor/60">Loading albums…</div>
+        )}
+        {sections.map((section) => (
+          <React.Fragment key={section.label}>
+            {section.label && (
+              <div className="text-[11px] text-textColor/50 pt-[4px]">
+                {section.label}
               </div>
-            </div>
-          </button>
+            )}
+            {section.albums.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => openAlbum(a)}
+                className="flex items-center gap-[10px] p-[8px] rounded-[8px] bg-newColColor hover:bg-forth/40 text-left transition-colors"
+              >
+                {a.thumbnailAssetId ? (
+                  <img
+                    src={assetThumb(
+                      backendUrl,
+                      a.thumbnailAssetId,
+                      'thumbnail'
+                    )}
+                    alt=""
+                    className="w-[44px] h-[44px] rounded-[6px] object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-[44px] h-[44px] rounded-[6px] bg-forth/40 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-[13px] truncate">{a.name}</div>
+                  <div className="text-[11px] text-textColor/50">
+                    {a.assetCount} items{a.isSuperset ? ' · superset' : ''}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </React.Fragment>
         ))}
       </div>
     );
@@ -152,6 +199,8 @@ export const ImmichBrowser: FC = () => {
               <button
                 key={a.id}
                 onClick={() => toggle(a.id)}
+                onMouseEnter={() => pointAt({ id: a.id, album: previewFrames })}
+                onFocus={() => pointAt({ id: a.id, album: previewFrames })}
                 className={`relative aspect-square rounded-[6px] overflow-hidden border-2 transition-colors ${
                   picked[a.id] ? 'border-forth' : 'border-transparent'
                 }`}
@@ -176,26 +225,37 @@ export const ImmichBrowser: FC = () => {
         )}
       </div>
       <div className="p-[10px] border-t border-newColColor flex flex-col gap-[6px]">
-        <div className="flex gap-[6px]">
+        {set ? (
           <button
-            disabled={!pickedCount}
-            onClick={() => draftFrom('reel')}
-            title="Draft a reel from the selected clips/photos"
-            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
+            disabled={!assets.length}
+            onClick={draftSet}
+            className="w-full flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
           >
             <IconPlay size={14} />
-            Draft reel
+            Make this {KIND_LABEL[set.kind]} ({pickedCount || assets.length})
           </button>
-          <button
-            disabled={!pickedCount}
-            onClick={() => draftFrom('post')}
-            title="Draft a carousel from the selected photos"
-            className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
-          >
-            <IconImage size={14} />
-            Draft carousel
-          </button>
-        </div>
+        ) : (
+          <div className="flex gap-[6px]">
+            <button
+              disabled={!pickedCount}
+              onClick={() => draftFrom('reel')}
+              title="Draft a reel from the selected clips/photos"
+              className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
+            >
+              <IconPlay size={14} />
+              Draft reel
+            </button>
+            <button
+              disabled={!pickedCount}
+              onClick={() => draftFrom('post')}
+              title="Draft a carousel from the selected photos"
+              className="flex-1 flex items-center justify-center gap-[5px] py-[9px] rounded-[8px] bg-forth text-white text-[12px] disabled:opacity-40"
+            >
+              <IconImage size={14} />
+              Draft carousel
+            </button>
+          </div>
+        )}
         <button
           disabled={!pickedCount}
           onClick={addPicked}

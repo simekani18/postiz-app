@@ -22,6 +22,7 @@ import { PlannerRepository } from '@gitroom/nestjs-libraries/database/prisma/pla
 import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service';
 import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
 import { RenderService } from '@gitroom/nestjs-libraries/services/render.service';
+import { SuggestedSongsService } from '@gitroom/nestjs-libraries/services/suggested.songs.service';
 import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
@@ -128,6 +129,7 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     ImmichService,
     MetaAudioService,
     RenderService,
+    SuggestedSongsService,
     ThirdPartyRepository,
     ThirdPartyService,
     OAuthRepository,

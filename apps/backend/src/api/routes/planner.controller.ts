@@ -20,6 +20,7 @@ import { PlannerService } from '@gitroom/nestjs-libraries/database/prisma/planne
 import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service';
 import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
 import { RenderService } from '@gitroom/nestjs-libraries/services/render.service';
+import { SuggestedSongsService } from '@gitroom/nestjs-libraries/services/suggested.songs.service';
 import {
   RenderCutsDto,
   UpsertStoryPlanDto,
@@ -35,7 +36,8 @@ export class PlannerController {
     private _plannerService: PlannerService,
     private _immichService: ImmichService,
     private _metaAudioService: MetaAudioService,
-    private _renderService: RenderService
+    private _renderService: RenderService,
+    private _suggestedSongsService: SuggestedSongsService
   ) {}
 
   private assertImmichOwner(org: Organization) {
@@ -154,6 +156,14 @@ export class PlannerController {
   ) {
     this.assertImmichOwner(org);
     return this._metaAudioService.search(org.id, q);
+  }
+
+  // Hand-picked songs per set. Edit the JSON file on the host and the Planner
+  // shows the new list on the next open, no rebuild needed.
+  @Get('/songs/suggested')
+  async suggestedSongs(@GetOrgFromRequest() org: Organization) {
+    this.assertImmichOwner(org);
+    return this._suggestedSongsService.list();
   }
 
   // ---- Looks catalogue (owner org only) ----

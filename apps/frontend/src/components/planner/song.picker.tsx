@@ -5,6 +5,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { usePlanner } from './planner.store';
 import { Track } from './planner.types';
 import { SOUND_BANK } from './sound.bank';
+import { SuggestedSongsList } from './suggested.songs.list';
 import {
   IconExternal,
   IconMusic,
@@ -119,6 +120,11 @@ export const SongPicker: FC = () => {
         </div>
       )}
 
+      <SuggestedSongsList />
+
+      <div className="text-[11px] text-textColor/50">
+        Instagram&apos;s licensed library
+      </div>
       <div className="flex flex-wrap gap-[6px]">
         {SOUND_BANK.map((c) => (
           <button
@@ -150,8 +156,7 @@ export const SongPicker: FC = () => {
       )}
       {!loading && !error && !q && (
         <div className="text-[11px] text-textColor/40 -mt-[4px]">
-          Trending now — type to search. Searched tracks can be previewed here;
-          trending ones open in Instagram.
+          Mostly stock music. Type to search it.
         </div>
       )}
 
@@ -169,7 +174,9 @@ export const SongPicker: FC = () => {
                 onClick={() => play(t)}
                 disabled={!t.previewUrl}
                 className="w-[30px] h-[30px] rounded-full bg-newColColor flex items-center justify-center shrink-0 disabled:opacity-30"
-                title={t.previewUrl ? 'Preview' : 'No preview — open in Instagram'}
+                title={
+                  t.previewUrl ? 'Preview' : 'No preview — open in Instagram'
+                }
               >
                 {playingId === t.audioId ? (
                   <IconPause size={14} />
@@ -210,7 +217,9 @@ export const SongPicker: FC = () => {
                   })
                 }
                 className={`text-[12px] px-[10px] py-[5px] rounded-[6px] shrink-0 ${
-                  isSel ? 'bg-forth text-white' : 'bg-newColColor hover:bg-forth/40'
+                  isSel
+                    ? 'bg-forth text-white'
+                    : 'bg-newColColor hover:bg-forth/40'
                 }`}
               >
                 {isSel ? 'Chosen' : 'Use'}

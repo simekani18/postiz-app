@@ -1,6 +1,5 @@
-// Curated quick-pick chips, seeded from the user's Sound Bank memory. Clicking
-// a chip runs a live Meta catalogue search for the title so the real audio_id
-// and a playable preview are pulled in; the chip itself is only a shortcut.
+// Quick searches for a mood in Instagram's licensed library. Named songs live
+// in the suggested songs list instead, because that library rarely has them.
 
 export interface BankChip {
   title: string;
@@ -9,37 +8,12 @@ export interface BankChip {
 }
 
 export const SOUND_BANK: BankChip[] = [
-  {
-    title: 'Papaoutai (Afro Soul)',
-    hint: 'warm Afro-soul, reflective montage',
-    query: 'Papaoutai Afro Soul',
-  },
-  {
-    title: "Hawaiian Roller Coaster Ride",
-    hint: 'playful tropical, fun reel',
-    query: 'Hawaiian Roller Coaster Ride',
-  },
-  {
-    title: "She Doesn't Mind x Danza Kuduro",
-    hint: 'beach/party, high energy',
-    query: 'Danza Kuduro',
-  },
-  {
-    title: 'Eja Meja - BNXN',
-    hint: 'Afrobeats, drone-wide establishing',
-    query: 'Eja Meja BNXN',
-  },
-  {
-    title: 'Lovers - Sickluv, Naarly',
-    hint: 'amapiano/afro, aerial',
-    query: 'Sickluv Naarly Lovers',
-  },
-  { title: 'Amapiano (travel)', hint: 'sunset / drone wides', query: 'amapiano' },
-  { title: 'Afro house (chill)', hint: 'sunset / drone wides', query: 'afro house' },
+  { title: 'Amapiano', hint: 'sunset / drone wides', query: 'amapiano' },
+  { title: 'Afro house', hint: 'sunset / drone wides', query: 'afro house' },
   {
     title: 'Lo-fi acoustic',
     hint: 'reflective postcard reels',
     query: 'lofi acoustic',
   },
-  { title: 'Afrobeats (mid-tempo)', hint: 'candid / BTS energy', query: 'afrobeats' },
+  { title: 'Afrobeats', hint: 'candid / BTS energy', query: 'afrobeats' },
 ];
