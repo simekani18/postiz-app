@@ -23,6 +23,10 @@ import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service
 import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
 import { RenderService } from '@gitroom/nestjs-libraries/services/render.service';
 import { SuggestedSongsService } from '@gitroom/nestjs-libraries/services/suggested.songs.service';
+import { InstagramChannelService } from '@gitroom/nestjs-libraries/services/instagram.channel.service';
+import { InstagramFeedService } from '@gitroom/nestjs-libraries/services/instagram.feed.service';
+import { PlannerFeedService } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.feed.service';
+import { PlannerFeedRepository } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.feed.repository';
 import { StripeService } from '@gitroom/nestjs-libraries/services/stripe.service';
 import { PaymentService } from '@gitroom/nestjs-libraries/services/payment/payment.service';
 import { PaymentProviderManager } from '@gitroom/nestjs-libraries/services/payment/payment.provider.manager';
@@ -130,6 +134,10 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     MetaAudioService,
     RenderService,
     SuggestedSongsService,
+    InstagramChannelService,
+    InstagramFeedService,
+    PlannerFeedService,
+    PlannerFeedRepository,
     ThirdPartyRepository,
     ThirdPartyService,
     OAuthRepository,

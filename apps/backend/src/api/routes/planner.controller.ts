@@ -21,6 +21,7 @@ import { ImmichService } from '@gitroom/nestjs-libraries/services/immich.service
 import { MetaAudioService } from '@gitroom/nestjs-libraries/services/meta.audio.service';
 import { RenderService } from '@gitroom/nestjs-libraries/services/render.service';
 import { SuggestedSongsService } from '@gitroom/nestjs-libraries/services/suggested.songs.service';
+import { PlannerFeedService } from '@gitroom/nestjs-libraries/database/prisma/planner/planner.feed.service';
 import {
   RenderCutsDto,
   UpsertStoryPlanDto,
@@ -37,7 +38,8 @@ export class PlannerController {
     private _immichService: ImmichService,
     private _metaAudioService: MetaAudioService,
     private _renderService: RenderService,
-    private _suggestedSongsService: SuggestedSongsService
+    private _suggestedSongsService: SuggestedSongsService,
+    private _plannerFeedService: PlannerFeedService
   ) {}
 
   private assertImmichOwner(org: Organization) {
@@ -72,6 +74,13 @@ export class PlannerController {
   @Delete('/plans/:id')
   deletePlan(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
     return this._plannerService.deletePlan(org.id, id);
+  }
+
+  // ---- Profile grid (per-org) ----
+  // What is on the Instagram profile now plus what the calendar will add.
+  @Get('/feed')
+  feed(@GetOrgFromRequest() org: Organization, @Query('channel') id?: string) {
+    return this._plannerFeedService.getFeed(org.id, id);
   }
 
   // ---- Immich (owner org only) ----

@@ -216,6 +216,7 @@ const PlannerInner: FC<{
           frames: row.data?.frames ?? [],
           song: row.data?.song,
           notes: row.data?.notes,
+          feedChannel: row.data?.feedChannel,
           feedOrder: row.data?.feedOrder,
           inFeed: row.data?.inFeed,
         },

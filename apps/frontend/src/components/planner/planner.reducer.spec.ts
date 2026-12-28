@@ -113,3 +113,16 @@ describe('plannerReducer REORDER', () => {
     expect(after.dirty).toBe(true);
   });
 });
+
+describe('plannerReducer SET_PLACEMENT', () => {
+  it('moves the open plan in the grid without touching its frames', () => {
+    const s = open(plan('a', '1', '2'));
+    const after = plannerReducer(s, {
+      type: 'SET_PLACEMENT',
+      placement: { feedOrder: 5, inFeed: true, feedChannel: 'me' },
+    });
+    expect(after.plan.data.frames).toBe(s.plan.data.frames);
+    expect(after.plan.data).toMatchObject({ feedOrder: 5, feedChannel: 'me' });
+    expect(after.dirty).toBe(true);
+  });
+});

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { InstagramChannelService } from '@gitroom/nestjs-libraries/services/instagram.channel.service';
 import { META_GRAPH_API_VERSION } from '@gitroom/nestjs-libraries/integrations/social/facebook.provider';
 
 export interface PlannerTrack {
@@ -18,28 +18,13 @@ export interface PlannerTrack {
 // returns the token) and normalizes ig_audio results for the planner.
 @Injectable()
 export class MetaAudioService {
-  constructor(private _integrationService: IntegrationService) {}
+  constructor(private _channels: InstagramChannelService) {}
 
-  private async getPageToken(organizationId: string) {
-    const list = await this._integrationService.getIntegrationsList(
-      organizationId
-    );
-    const ig = (list || []).find(
-      (i: any) => i.providerIdentifier === 'instagram' && !i.deletedAt
-    );
-    if (!ig) {
-      return null;
-    }
-    const full = await this._integrationService.getIntegrationById(
-      organizationId,
-      ig.id
-    );
-    if (!full?.token) {
-      return null;
-    }
-    // Instagram tokens are stored as "<pageToken>___<userToken>".
-    const [pageToken] = full.token.split('___');
-    return { pageToken, igUserId: full.internalId };
+  private async getCredentials(organizationId: string) {
+    const [channel] = await this._channels.list(organizationId);
+    return channel
+      ? this._channels.credentials(organizationId, channel.id)
+      : null;
   }
 
   private normalize(raw: any[]): PlannerTrack[] {
@@ -60,7 +45,7 @@ export class MetaAudioService {
   // No query -> Meta's trending list (IG links only, no playable preview).
   // A query -> up to ~10 licensed tracks, each with a playable preview.
   async search(organizationId: string, q?: string): Promise<PlannerTrack[]> {
-    const creds = await this.getPageToken(organizationId);
+    const creds = await this.getCredentials(organizationId);
     if (!creds) {
       return [];
     }

@@ -1,223 +1,213 @@
 'use client';
 
-import React, { FC, useEffect, useMemo, useState } from 'react';
-import { ReactSortable } from 'react-sortablejs';
-import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { useVariables } from '@gitroom/react/helpers/variable.context';
-import { isInFeed, PlanData, PlanKind, PlanRow } from './planner.types';
-import { assetThumb } from './media.url';
-import { IconCopy, IconEye, IconEyeOff, IconPlay } from './planner.icons';
+import React, { FC, useState } from 'react';
+import { PlanRow } from './planner.types';
+import { canDrag, dropAction, FeedTile, placeAt } from './feed.model';
+import { FeedTileView } from './feed.tile';
+import { useAccountFeed } from './use.account.feed';
+import { IconPlus, IconX } from './planner.icons';
 
-// One tile in the feed grid. Carries the plan's full data so a reorder/toggle
-// can be persisted without re-fetching the row.
-interface FeedItem {
-  id: string;
-  name: string;
-  kind: PlanKind;
-  format: string;
-  cover: string | null;
-  count: number;
-  inFeed: boolean;
-  order: number;
-  data: PlanData;
-}
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const FRAME = 'h-[calc(100vh-150px)] min-h-[560px]';
+const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-function toItems(plans: PlanRow[]): FeedItem[] {
-  return plans.map((p, i) => ({
-    id: p.id,
-    name: p.name,
-    kind: p.kind,
-    format: p.format,
-    cover: p.data?.frames?.[0]?.assetId ?? null,
-    count: p.data?.frames?.length ?? 0,
-    inFeed: isInFeed(p),
-    order: p.data?.feedOrder ?? i,
-    data: p.data,
-  }));
-}
+const calendarUrl = (at: number) =>
+  `/launches?display=week&startDate=${isoDay(at)}&endDate=${isoDay(
+    at + WEEK_MS
+  )}`;
 
-// Draggable Instagram-style feed planner. A 3-column grid of every draft's
-// cover; drag to arrange the posting sequence, toggle which drafts are in the
-// feed. Preview only — nothing is posted. Order + visibility live in plan.data.
+const TileButton: FC<{
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}> = ({ label, onClick, children }) => (
+  <button
+    title={label}
+    aria-label={label}
+    onClick={(e) => {
+      e.stopPropagation();
+      onClick();
+    }}
+    className="flex items-center justify-center w-[24px] h-[24px] rounded-[6px] bg-black/65 text-white hover:bg-forth"
+  >
+    {children}
+  </button>
+);
+
+// The Instagram profile as it will look: calendar posts and placed plans on
+// top, what is on Instagram now below. Nothing here publishes anything.
 export const FeedGrid: FC<{
   plans: PlanRow[];
   openPlan: (id: string) => void;
 }> = ({ plans, openPlan }) => {
-  const fetch = useFetch();
-  const { backendUrl } = useVariables();
-  const [items, setItems] = useState<FeedItem[]>(() => toItems(plans));
+  const { feed, layout, error, busy, chooseChannel, swap, place } =
+    useAccountFeed(plans);
+  const [dragged, setDragged] = useState<FeedTile | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
 
-  // Re-derive when the set of plans (or their saved order/visibility) changes.
-  const sig = plans
-    .map((p) => `${p.id}:${p.data?.feedOrder ?? ''}:${p.data?.inFeed ?? ''}`)
-    .join('|');
-  useEffect(() => {
-    setItems(toItems(plans));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig]);
-
-  const persist = (item: FeedItem, patch: Partial<PlanData>) => {
-    fetch('/planner/plans', {
-      method: 'POST',
-      body: JSON.stringify({
-        id: item.id,
-        name: item.name,
-        format: item.format,
-        kind: item.kind,
-        data: { ...item.data, ...patch },
-      }),
-    }).catch(() => {
-      /* best-effort; the grid is a planning view */
-    });
-  };
-
-  const inFeed = useMemo(
-    () => items.filter((i) => i.inFeed).sort((a, b) => a.order - b.order),
-    [items]
-  );
-  const hidden = useMemo(() => items.filter((i) => !i.inFeed), [items]);
-
-  const handleReorder = (next: FeedItem[]) => {
-    // react-sortablejs tags items; strip to our shape and renumber.
-    const reordered = next.map((n, idx) => ({ ...n, order: idx }));
-    const byId = new Map(reordered.map((n) => [n.id, n]));
-    setItems((cur) =>
-      cur.map((it) => {
-        const upd = byId.get(it.id);
-        return upd ? { ...it, order: upd.order } : it;
-      })
-    );
-    reordered.forEach((n) => {
-      const prev = items.find((i) => i.id === n.id);
-      if (prev && prev.order !== n.order) {
-        persist(n, { feedOrder: n.order, inFeed: true });
-      }
-    });
-  };
-
-  const setVisible = (item: FeedItem, visible: boolean) => {
-    setItems((cur) =>
-      cur.map((it) => (it.id === item.id ? { ...it, inFeed: visible } : it))
-    );
-    persist(item, { inFeed: visible });
-  };
-
-  const Badge: FC<{ item: FeedItem }> = ({ item }) => {
-    if (item.kind === 'reel') {
-      return (
-        <span className="absolute top-[6px] right-[6px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-          <IconPlay size={16} />
-        </span>
-      );
-    }
-    if (item.kind === 'post' && item.count > 1) {
-      return (
-        <span className="absolute top-[6px] right-[6px] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-          <IconCopy size={15} />
-        </span>
-      );
-    }
-    return null;
-  };
-
-  const Cover: FC<{ item: FeedItem }> = ({ item }) =>
-    item.cover ? (
-      <img
-        src={assetThumb(backendUrl, item.cover, 'preview')}
-        alt={item.name}
-        loading="lazy"
-        className="w-full h-full object-cover"
-      />
-    ) : (
-      <div className="w-full h-full flex items-center justify-center bg-newColColor text-[11px] text-textColor/40">
-        empty
-      </div>
-    );
-
-  if (!plans.length) {
+  if (!feed || !layout) {
     return (
-      <div className="h-[calc(100vh-150px)] min-h-[560px] flex items-center justify-center text-[13px] text-textColor/50">
-        No drafts yet — create one to see your feed.
+      <div
+        className={`${FRAME} flex items-center justify-center text-[13px] text-textColor/50`}
+      >
+        {error || 'Loading your account…'}
       </div>
     );
   }
 
+  const { upcoming, published, tray } = layout;
+
+  const placePlan = (planId: string, targetId?: string) =>
+    place(planId, {
+      feedOrder: placeAt(upcoming, planId, targetId),
+      feedChannel: feed.channelId ?? undefined,
+      inFeed: true,
+    });
+  const takeOut = (planId: string) => place(planId, { inFeed: false });
+
+  const endDrag = () => {
+    setDragged(null);
+    setOverId(null);
+  };
+
+  const dropOn = (target: FeedTile) => {
+    const action = dragged && dropAction(dragged, target);
+    if (action === 'swap') {
+      swap(dragged.id, target.id);
+    } else if (action === 'place') {
+      placePlan(dragged.id, target.id);
+    }
+    endDrag();
+  };
+
+  const open = (tile: FeedTile) => {
+    if (tile.source === 'plan') {
+      openPlan(tile.id);
+      return;
+    }
+    // A new tab, so unsaved plan edits stay where they are.
+    window.open(
+      tile.permalink ?? calendarUrl(tile.at),
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
+  const dragProps = (tile: FeedTile, droppable: boolean) => ({
+    draggable: canDrag(tile) && !busy,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tile.id);
+      setDragged(tile);
+    },
+    onDragEnd: endDrag,
+    ...(droppable && {
+      onDragOver: (e: React.DragEvent) => {
+        const allowed = !!dragged && !!dropAction(dragged, tile);
+        if (allowed) {
+          e.preventDefault();
+        }
+        setOverId(allowed ? tile.id : null);
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault();
+        dropOn(tile);
+      },
+    }),
+  });
+
   return (
-    <div className="h-[calc(100vh-150px)] min-h-[560px] overflow-auto">
-      <div className="mx-auto max-w-[480px]">
-        <div className="flex items-baseline justify-between mb-[10px] px-[2px]">
-          <div className="text-[13px] text-textColor/70">
-            {inFeed.length} in feed
-            {hidden.length ? ` · ${hidden.length} hidden` : ''}
-          </div>
-          <div className="text-[11px] text-textColor/40">
-            Drag to arrange · click a tile to open
+    <div className={`${FRAME} flex gap-[24px] justify-center`}>
+      <div className="w-[480px] shrink-0 overflow-auto">
+        <div className="flex items-center justify-between gap-[10px] mb-[10px] px-[2px]">
+          {feed.channels.length > 1 ? (
+            <select
+              value={feed.channelId ?? ''}
+              onChange={(e) => chooseChannel(e.target.value)}
+              aria-label="Instagram account"
+              className="bg-newColColor rounded-[6px] px-[8px] py-[5px] text-[13px]"
+            >
+              {feed.channels.map((c) => (
+                <option key={c.id} value={c.id}>
+                  @{c.handle || c.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="text-[13px]">
+              {feed.channels[0]
+                ? `@${feed.channels[0].handle || feed.channels[0].name}`
+                : 'No Instagram account connected'}
+            </div>
+          )}
+          <div className="text-[11px] text-textColor/50 text-right">
+            {feed.upcoming.length} in calendar · {published.length}
+            {feed.published?.hasMore ? ' latest' : ''} on Instagram
           </div>
         </div>
+        {error && (
+          <div role="alert" className="text-[12px] text-red-400 mb-[8px]">
+            {error}
+          </div>
+        )}
+        {!feed.published && !!feed.channels.length && (
+          <div role="alert" className="text-[12px] text-red-400 mb-[8px]">
+            Instagram did not answer, so your current posts are missing here.
+          </div>
+        )}
 
-        <ReactSortable<FeedItem>
-          list={inFeed}
-          setList={handleReorder}
-          animation={180}
-          className="grid grid-cols-3 gap-[2px]"
-        >
-          {inFeed.map((item) => (
-            <div
-              key={item.id}
-              className="group relative aspect-[3/4] overflow-hidden cursor-pointer bg-black"
-              onClick={() => openPlan(item.id)}
-            >
-              <Cover item={item} />
-              <Badge item={item} />
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setVisible(item, false);
-                }}
-                title="Remove from feed"
-                className="absolute top-[6px] left-[6px] text-white/90 opacity-0 group-hover:opacity-100 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
-              >
-                <IconEye size={15} />
-              </button>
-              <div className="absolute bottom-0 inset-x-0 p-[6px] bg-gradient-to-t from-black/70 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                <div className="text-[11px] text-white truncate">
-                  {item.name}
-                </div>
-                <div className="text-[10px] text-white/60 capitalize">
-                  {item.kind} · {item.count}
-                </div>
-              </div>
-            </div>
-          ))}
-        </ReactSortable>
-
-        {!!hidden.length && (
-          <div className="mt-[16px]">
-            <div className="text-[12px] text-textColor/50 mb-[6px] px-[2px]">
-              Hidden from feed
-            </div>
-            <div className="grid grid-cols-3 gap-[2px]">
-              {hidden.map((item) => (
-                <div
-                  key={item.id}
-                  className="group relative aspect-[3/4] overflow-hidden cursor-pointer bg-black opacity-45 hover:opacity-80 transition-opacity"
-                  onClick={() => openPlan(item.id)}
-                >
-                  <Cover item={item} />
-                  <Badge item={item} />
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setVisible(item, true);
-                    }}
-                    title="Add back to feed"
-                    className="absolute top-[6px] left-[6px] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"
+        <div className="grid grid-cols-3 gap-[2px] p-[3px]">
+          {[...upcoming, ...published].map((tile) => (
+            <FeedTileView
+              key={`${tile.source}:${tile.id}`}
+              tile={tile}
+              onOpen={() => open(tile)}
+              dimmed={dragged?.id === tile.id}
+              highlighted={overId === tile.id}
+              drag={dragProps(tile, true)}
+              action={
+                tile.source === 'plan' && (
+                  <TileButton
+                    label="Take out of the grid"
+                    onClick={() => takeOut(tile.id)}
                   >
-                    <IconEyeOff size={15} />
-                  </button>
-                </div>
-              ))}
-            </div>
+                    <IconX size={14} />
+                  </TileButton>
+                )
+              }
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="w-[240px] shrink-0 overflow-auto">
+        <div className="text-[13px] mb-[4px]">Plans not in the grid</div>
+        <div className="text-[11px] text-textColor/50 mb-[10px]">
+          Drag one in to see how it looks. Drag a draft onto another draft to
+          swap their dates.
+        </div>
+        <div className="grid grid-cols-2 gap-[2px] p-[3px]">
+          {tray.map((tile) => (
+            <FeedTileView
+              key={tile.id}
+              tile={tile}
+              onOpen={() => open(tile)}
+              dimmed={dragged?.id === tile.id}
+              drag={dragProps(tile, false)}
+              action={
+                <TileButton
+                  label="Put at the top of the grid"
+                  onClick={() => placePlan(tile.id)}
+                >
+                  <IconPlus size={14} />
+                </TileButton>
+              }
+            />
+          ))}
+        </div>
+        {!tray.length && (
+          <div className="text-[12px] text-textColor/40">
+            All your reels and carousels are in the grid.
           </div>
         )}
       </div>

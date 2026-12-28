@@ -1,4 +1,11 @@
-import { emptyPlan, Frame, Overlay, Plan, Song } from './planner.types';
+import {
+  emptyPlan,
+  Frame,
+  Overlay,
+  Plan,
+  Song,
+  Placement,
+} from './planner.types';
 
 // Pure state changes for the Planner: no fetching, no React.
 
@@ -50,6 +57,7 @@ export type PlannerAction =
   | { type: 'SELECT_OVERLAY'; id?: string }
   | { type: 'SET_SONG'; song?: Song }
   | { type: 'SET_NOTES'; notes: string }
+  | { type: 'SET_PLACEMENT'; placement: Placement }
   | { type: 'SAVING'; saving: boolean }
   | { type: 'SAVE_FAILED'; session: number }
   | { type: 'SAVED'; id: string; session: number; saved: Plan };
@@ -237,6 +245,16 @@ export function plannerReducer(
         plan: {
           ...state.plan,
           data: { ...state.plan.data, notes: action.notes },
+        },
+        dirty: true,
+        saveFailed: false,
+      };
+    case 'SET_PLACEMENT':
+      return {
+        ...state,
+        plan: {
+          ...state.plan,
+          data: { ...state.plan.data, ...action.placement },
         },
         dirty: true,
         saveFailed: false,

@@ -82,13 +82,20 @@ export interface Song {
   source: 'meta' | 'bank';
 }
 
-export interface PlanData {
+// Where a plan sits in the profile grid: which account, and a moment in time
+// between the posts around it. Drag order saved by the older grid has no
+// account, so it does not count as a place.
+export interface Placement {
+  feedChannel?: string;
+  feedOrder?: number;
+  inFeed?: boolean;
+}
+
+export interface PlanData extends Placement {
   schemaVersion: number;
   frames: Frame[];
   song?: Song;
   notes?: string;
-  feedOrder?: number; // position in the feed-grid planner (lower = earlier)
-  inFeed?: boolean; // whether this draft shows in the feed grid (default true)
 }
 
 export interface Plan {
@@ -116,10 +123,6 @@ export interface PlanRow extends Plan {
 // The cover asset id for a plan = its first frame; null if the plan is empty.
 export function planCover(plan: Plan): string | null {
   return plan.data.frames[0]?.assetId ?? null;
-}
-
-export function isInFeed(plan: Plan): boolean {
-  return plan.data.inFeed !== false; // default: included
 }
 
 export interface ImmichAlbum {

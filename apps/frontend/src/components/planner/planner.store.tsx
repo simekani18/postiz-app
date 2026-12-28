@@ -15,6 +15,7 @@ import {
   Frame,
   ImmichAsset,
   Overlay,
+  Placement,
   Plan,
   PlanKind,
   SCHEMA_VERSION,
@@ -140,6 +141,8 @@ interface PlannerContextValue {
   selectOverlay: (id?: string) => void;
   setSong: (song?: Song) => void;
   setNotes: (notes: string) => void;
+  // Where the open plan sits in the feed grid.
+  setPlacement: (placement: Placement) => void;
   onSaved?: (summary: { id: string; name: string }) => void;
 }
 
@@ -256,6 +259,8 @@ export const PlannerProvider: React.FC<{
       selectOverlay: (id) => dispatch({ type: 'SELECT_OVERLAY', id }),
       setSong: (song) => dispatch({ type: 'SET_SONG', song }),
       setNotes: (notes) => dispatch({ type: 'SET_NOTES', notes }),
+      setPlacement: (placement) =>
+        dispatch({ type: 'SET_PLACEMENT', placement }),
       onSaved,
     }),
     [state, saveBeforeLeaving, onSaved]
